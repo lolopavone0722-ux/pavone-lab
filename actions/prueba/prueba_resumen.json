@@ -1,0 +1,21 @@
+{
+ "nulo": {
+  "repeticiones": 200,
+  "D_medio": -0.0033022495488073396,
+  "D_desvio": 0.0025590577153245,
+  "frac_CONFIRMA": 0.0,
+  "frac_NO_TRANSFIERE": 0.92,
+  "frac_NO_CONCLUYENTE": 0.08
+ },
+ "real": {
+  "repeticiones": 200,
+  "D_medio": 0.00624334340610278,
+  "D_desvio": 0.0025093654686440666,
+  "frac_CONFIRMA": 0.72,
+  "frac_NO_TRANSFIERE": 0.01,
+  "frac_NO_CONCLUYENTE": 0.27
+ },
+ "umbral_aprox_confirma": 0.006235761297942299,
+ "efecto_minimo_detectable_80": 0.008347643276353145,
+ "pasa": true
+}
