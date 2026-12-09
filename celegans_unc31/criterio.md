@@ -48,7 +48,7 @@ Logística L2, C = 1, rasgos estandarizados con los WT, encogimiento α = 5.
 - Referencia WT: **d_WT = +0,0050** (media de las cuatro diferencias de la exploración).
 - **Veredictos:**
   - **CONFIRMA:** D > 0 y p(D ≤ 0) < 0,05.
-  - **NO TRANSFIERE:** la prueba de signos sobre (D_w − d_WT) da p < 0,05 hacia abajo (la memoria WT ayuda en unc-31
+  - **NO TRANSFIERE** (renombrado **"MENOR QUE EN WT"** tras la revisión externa, misma regla): la prueba de signos sobre (D_w − d_WT) da p < 0,05 hacia abajo (la memoria WT ayuda en unc-31
     claramente menos que en los WT). No dice que la memoria "no sirva": dice que no viaja igual al mutante.
   - **NO CONCLUYENTE:** ninguna de las dos. Se informa el efecto mínimo detectable (de la prueba del programa).
 - IC 95% de D por bootstrap de gusanos (2.000, semilla 0), informativo.
@@ -103,3 +103,22 @@ Nada, sea cual sea el resultado: esto mide si la biología ahorra ejemplos, no e
 - Aviso: como el nulo barajado queda por debajo de 0, la prueba no mide las falsas alarmas exactamente en D = 0; ahí la
   permutación exacta de signos es válida por construcción si las D_w son simétricas alrededor de 0.
 - Lectura: con 12 gusanos la vara detecta un efecto del tamaño WT 7 de cada 10 veces, y una memoria inútil 9 de cada 10.
+
+## Revisión externa (regla 20) — 9/12/2026, ~03:35, antes de abrir
+- Gemini 4 Hydrogen **por API: no disponible** (503 nueve veces entre las 03:00 y las 03:25). Respaldo: **Gemini web
+  (Hydrogen, pensamiento alto, chat temporal, sin memoria)** con el criterio resumido, el código clave y la prueba del
+  programa (el pedido 2 se cargó a mano en la página y no quedó copia textual en archivo; su contenido: el criterio resumido, `signos_exacto`, `veredicto`, `predecir`, `barajar_test` y los números de la prueba del programa. Respuesta textual en `revision/respuesta_revisor_2.txt`).
+- **Veredicto global: "correcto con observaciones"** (sin falla grave). Puntos 1 (sin fugas), 2 (signos exactos sobre
+  D_w por gusano) y 5 (el filtro de pulso válido no favorece a CON: las dos se miden en las mismas filas): correcto.
+- **Cambios aplicados antes de abrir (declarados):**
+  1. **Punto 3 (incorrecto según el revisor):** "NO TRANSFIERE" etiquetaba como fracaso una transferencia parcial
+     (0 < D < 0,005). **La regla queda igual, pero el veredicto se llama "MENOR QUE EN WT"** y se informa aparte
+     p(D < 0) con la misma prueba de signos (solo si eso da < 0,05 se puede decir "no transfiere"), más el IC de D.
+  2. **Punto 4 (incierto):** la potencia del 72% es WT→WT y puede ser optimista para WT→unc-31. Aproximación corriendo
+     la distribución observada: con el efecto al 75% la potencia cae a ~0,3 y al 50% a ~0,1 (el método es tosco: con el
+     efecto entero da 0,55 contra 0,72 observado). Se informa así.
+  3. **Punto 6 (incorrecto):** la memoria de 11 unc-31 no es comparable con la de 80 WT (menos donantes → el
+     encogimiento la empuja hacia SIN). Se agrega la comparación pareja: **memoria WT recortada a 11 donantes al azar**
+     (20 sorteos, semillas 0-19), mismo modelo y mismo α.
+  4. Punto 7: se informa cuántos unc-31 tienen las dos clases en la prueba y qué fracción de pulsos sobrevive al filtro
+     de blanco. La logística pondera por fila, no por gusano (igual que en la exploración que se confirma); se declara.

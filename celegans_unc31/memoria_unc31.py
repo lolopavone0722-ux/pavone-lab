@@ -83,9 +83,8 @@ def predecir(TC, R, F, train_w, test_w, par_alt=None):
     for N in NS:
         comun, con, _ = TC.rasgos(R, F, train_w, N)
         modelos = {"sin": comun, "con": con}
-        if par_alt is not None:
-            par, npar = par_alt
-            modelos["con_unc"] = np.column_stack([comun, TC.L(par), TC.L(par) * np.log1p(npar)])
+        for nom_alt, (par, npar) in (par_alt or {}).items():
+            modelos[nom_alt] = np.column_stack([comun, TC.L(par), TC.L(par) * np.log1p(npar)])
         fit = {}
         for nombre in ("sin", "con"):
             Z = modelos[nombre]
@@ -93,9 +92,9 @@ def predecir(TC, R, F, train_w, test_w, par_alt=None):
             m = LogisticRegression(C=1.0, max_iter=3000).fit(sc.transform(Z[tr]), y[tr])
             fit[nombre] = (sc, m)
             pred[(nombre, N)] = m.predict_proba(sc.transform(Z[te]))[:, 1]
-        if par_alt is not None:   # mismo modelo CON (pesos de WT), memoria del par sacada de otros unc-31
+        for nom_alt in (par_alt or {}):   # mismo modelo CON (pesos de WT), otra memoria del par
             sc, m = fit["con"]
-            pred[("con_unc", N)] = m.predict_proba(sc.transform(modelos["con_unc"][te]))[:, 1]
+            pred[(nom_alt, N)] = m.predict_proba(sc.transform(modelos[nom_alt][te]))[:, 1]
     return R[te].reset_index(drop=True), pred
 
 
@@ -136,7 +135,7 @@ def veredicto(Dw):
     if D > 0 and p_arriba < 0.05:
         v = "CONFIRMA"
     elif p_abajo_wt < 0.05:
-        v = "NO TRANSFIERE"
+        v = "MENOR QUE EN WT"   # renombrado tras la revisión externa (antes "NO TRANSFIERE"); misma regla
     else:
         v = "NO CONCLUYENTE"
     return v, D, p_arriba, p_abajo_wt
@@ -185,7 +184,7 @@ def cmd_prueba(a):
     for caso, d in T.groupby("caso"):
         res[caso] = {"repeticiones": int(len(d)), "D_medio": float(d.D.mean()), "D_desvio": float(d.D.std()),
                      **{f"frac_{v.replace(' ', '_')}": float((d.veredicto == v).mean())
-                        for v in ("CONFIRMA", "NO TRANSFIERE", "NO CONCLUYENTE")}}
+                        for v in ("CONFIRMA", "MENOR QUE EN WT", "NO CONCLUYENTE")}}
     # Efecto mínimo detectable (aprox.): D a mitad entre el menor que confirmó y el mayor que no, + 0,84 desvíos del caso
     # real. (Corregido el 9/12 ~03:30: la versión anterior usaba el cuantil 95 del nulo barajado, que no está centrado
     # en 0 porque la memoria barajada empeora a CON; daba 0,0027, un número que no mide lo que dice.)
@@ -193,7 +192,7 @@ def cmd_prueba(a):
     umbral = (r[r.veredicto == "CONFIRMA"].D.min() + r[r.veredicto != "CONFIRMA"].D.max()) / 2
     res["umbral_aprox_confirma"] = float(umbral)
     res["efecto_minimo_detectable_80"] = float(umbral + 0.8416 * r.D.std())
-    res["pasa"] = bool(res["nulo"]["frac_CONFIRMA"] <= 0.10 and res["real"]["frac_NO_TRANSFIERE"] <= 0.10)
+    res["pasa"] = bool(res["nulo"]["frac_CONFIRMA"] <= 0.10 and res["real"]["frac_MENOR_QUE_EN_WT"] <= 0.10)
     json.dump(res, open(os.path.join(a.salida, "prueba_resumen.json"), "w"), indent=1, ensure_ascii=False)
     print(json.dumps(res, indent=1, ensure_ascii=False))
 
@@ -219,11 +218,19 @@ def cmd_examen(a):
     m_unc = (R.gusano >= OFFSET_UNC)
     Rall_unc = R.copy()
     par_unc, npar_unc = X.tasa_loo(Rall_unc, ["j", "i"], m_unc, rb_wt)
-    Rt, pred = predecir(TC, R, F, train_w, test_w, par_alt=(par_unc, npar_unc))
+    # comparación pareja (revisión externa): memoria WT recortada a 11 donantes al azar, 20 sorteos (semillas 0-19)
+    alt = {"con_unc": (par_unc, npar_unc)}
+    n_don = len(test_w) - 1
+    rng11 = np.random.default_rng(0)
+    for s in range(20):
+        don = rng11.choice(train_w, n_don, replace=False)
+        alt[f"con_wt11_{s}"] = X.tasa_loo(R, ["j", "i"], R.gusano.isin(don), rb_wt)
+    Rt, pred = predecir(TC, R, F, train_w, test_w, par_alt=alt)
     auc, difs, Dw = resumir(Rt, pred)
     v, D, pa_, pb_ = veredicto(Dw)
+    _, p_bajo_cero = signos_exacto(Dw.values)
     res = {"veredicto": v, "D": D, "D_ic95": boot_ic(Dw.values), "p_arriba": pa_, "p_abajo_vs_dWT": pb_,
-           "gusanos_con_auc": int(len(Dw)), "a_favor": int((Dw > 0).sum()),
+           "p_D_menor_que_0": p_bajo_cero, "gusanos_con_auc": int(len(Dw)), "a_favor": int((Dw > 0).sum()),
            "gusanos_unc31_con_filas": int(Ru.gusano.nunique()), "gusanos_unc31_incluidos": int(len(test_w)),
            "pulsos_validos_por_gusano_unc31": {int(k): int(v_) for k, v_ in unc_pulsos.items()},
            "filas_prueba": int(len(Rt)), "tasa_con_pulso_unc31": float(Ru.y.mean()),
@@ -248,7 +255,11 @@ def cmd_examen(a):
                                        "ic95": boot_ic((auc[("con", 0)] - auc[("sin", N)]).dropna())} for N in NS[1:]}
     du = pd.concat({N: auc[("con_unc", N)] - auc[("sin", N)] for N in NS}, axis=1).mean(axis=1).dropna()
     res["memoria_unc31_menos_sin"] = {"media": float(du.mean()), "ic95": boot_ic(du.values),
-                                      "a_favor": int((du > 0).sum())}
+                                      "a_favor": int((du > 0).sum()), "donantes": int(n_don)}
+    d11 = [float(pd.concat({N: auc[(f"con_wt11_{s}", N)] - auc[("sin", N)] for N in NS}, axis=1).mean(axis=1)
+                 .dropna().mean()) for s in range(20)]
+    res["memoria_wt_11_donantes_menos_sin"] = {"media_de_20_sorteos": float(np.mean(d11)),
+                                               "min": float(np.min(d11)), "max": float(np.max(d11))}
     pd.DataFrame({"D_w": Dw, "D_w_memoria_unc31": du}).join(difs.add_prefix("con_menos_sin_N")).to_csv(
         os.path.join(a.salida, "examen_por_gusano.csv"))
     # rival al azar: 200 barajadas de A en los unc-31
