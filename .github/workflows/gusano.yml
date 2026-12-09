@@ -23,13 +23,15 @@ jobs:
           python-version: "3.12"
       - name: Instalar librerías
         run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install numpy scipy
-      - name: Correr (2 procesos por máquina, 40 partes en total)
+      - name: Correr (4 procesos por máquina, 80 partes en total)
         run: |
           cd gusano
           BRAZOS=$(head -n1 lanzar.txt)
+          export MAPEO=$(sed -n 2p lanzar.txt)
           P=${{ matrix.parte }}
-          MAPEO=$(sed -n 2p lanzar.txt) python gusano_f1.py correr --brazos "$BRAZOS" --parte $((2*P)) --partes 40 --salida out &
-          MAPEO=$(sed -n 2p lanzar.txt) python gusano_f1.py correr --brazos "$BRAZOS" --parte $((2*P+1)) --partes 40 --salida out &
+          for k in 0 1 2 3; do
+            python gusano_f1.py correr --brazos "$BRAZOS" --parte $((4*P+k)) --partes 80 --salida out &
+          done
           wait
       - uses: actions/upload-artifact@v4
         with:
