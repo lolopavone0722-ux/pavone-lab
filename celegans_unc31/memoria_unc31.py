@@ -186,8 +186,13 @@ def cmd_prueba(a):
         res[caso] = {"repeticiones": int(len(d)), "D_medio": float(d.D.mean()), "D_desvio": float(d.D.std()),
                      **{f"frac_{v.replace(' ', '_')}": float((d.veredicto == v).mean())
                         for v in ("CONFIRMA", "NO TRANSFIERE", "NO CONCLUYENTE")}}
-    sd = float(T[T.caso == "real"].D.std())
-    res["efecto_minimo_detectable_80"] = float(np.quantile(T[T.caso == "nulo"].D, 0.95) + 0.84 * sd)
+    # Efecto mínimo detectable (aprox.): D a mitad entre el menor que confirmó y el mayor que no, + 0,84 desvíos del caso
+    # real. (Corregido el 9/12 ~03:30: la versión anterior usaba el cuantil 95 del nulo barajado, que no está centrado
+    # en 0 porque la memoria barajada empeora a CON; daba 0,0027, un número que no mide lo que dice.)
+    r = T[T.caso == "real"]
+    umbral = (r[r.veredicto == "CONFIRMA"].D.min() + r[r.veredicto != "CONFIRMA"].D.max()) / 2
+    res["umbral_aprox_confirma"] = float(umbral)
+    res["efecto_minimo_detectable_80"] = float(umbral + 0.8416 * r.D.std())
     res["pasa"] = bool(res["nulo"]["frac_CONFIRMA"] <= 0.10 and res["real"]["frac_NO_TRANSFIERE"] <= 0.10)
     json.dump(res, open(os.path.join(a.salida, "prueba_resumen.json"), "w"), indent=1, ensure_ascii=False)
     print(json.dumps(res, indent=1, ensure_ascii=False))

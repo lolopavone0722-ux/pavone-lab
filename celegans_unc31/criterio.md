@@ -89,3 +89,17 @@ Con los WT solamente (ya gastados), repitiendo el diseño exacto con grupos de 1
 
 ## Qué entra al licuado
 Nada, sea cual sea el resultado: esto mide si la biología ahorra ejemplos, no es un módulo de cómputo.
+
+## Prueba del programa — RESULTADO (9/12/2026, ~03:00 a 03:25; antes de abrir el examen): PASA
+`prueba_programa/prueba_resumen.json` y `prueba_repeticiones.csv` (200 repeticiones, 80 WT con ≥ 20 pulsos).
+- **Caso real (WT con el efecto, grupos de 12):** D medio **+0,0062** (desvío entre repeticiones 0,0025); CONFIRMA en
+  **72%**, NO CONCLUYENTE 27%, NO TRANSFIERE **1%** (≤ 10%: pasa). Mediana de 9 de 12 gusanos a favor.
+- **Nulo (identidad de A barajada en el examen falso):** D medio **−0,0033** (la memoria equivocada empeora a CON, no lo
+  deja igual); CONFIRMA **0%** (≤ 10%: pasa); NO TRANSFIERE 92% (o sea: si la memoria WT no sirviera nada en los unc-31,
+  la vara lo detectaría como NO TRANSFIERE 9 de cada 10 veces).
+- **Efecto mínimo detectable al 80% ≈ +0,008** (aprox.: D a mitad entre el menor que confirmó, 0,0034, y el mayor que no,
+  0,0090, más 0,84 desvíos). **Corrección declarada:** el script primero informó 0,0027 usando el cuantil 95 del nulo
+  barajado, que no está centrado en 0; ese número no medía lo que decía y se descartó (queda en el json con ese nombre).
+- Aviso: como el nulo barajado queda por debajo de 0, la prueba no mide las falsas alarmas exactamente en D = 0; ahí la
+  permutación exacta de signos es válida por construcción si las D_w son simétricas alrededor de 0.
+- Lectura: con 12 gusanos la vara detecta un efecto del tamaño WT 7 de cada 10 veces, y una memoria inútil 9 de cada 10.
