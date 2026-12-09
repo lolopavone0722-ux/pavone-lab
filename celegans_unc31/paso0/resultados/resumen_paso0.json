@@ -1,0 +1,93 @@
+{
+ "ds_name_compartidos_wt_unc31": 0,
+ "unc31": {
+  "gusanos": 18,
+  "pulsos_validos_total": 528,
+  "pulsos_validos_mediana": 38.0,
+  "dur_min_mediana": 37.25416666666667,
+  "etiquetadas_mediana": 64.0
+ },
+ "wt": {
+  "gusanos": 113,
+  "pulsos_validos_total": 3167,
+  "pulsos_validos_mediana": 31.0,
+  "dur_min_mediana": 31.7,
+  "etiquetadas_mediana": 61.0
+ },
+ "pares": {
+  "filas_unc31": 36201,
+  "pares_distintos": 13185,
+  "frac_filas_con_par_en_wt": 0.9694483577801718,
+  "pares_vistos_en_wt": 12521,
+  "n_wt_por_fila_mediana": 11.0,
+  "gusanos_wt_por_fila_mediana": 9.0,
+  "frac_filas_par_en_3omas_gusanos_wt": 0.8618822684456231,
+  "frac_filas_par_en_otro_unc31": 0.7305046821910997,
+  "neuronas_A": 125,
+  "A_tambien_estimuladas_en_wt": 123,
+  "neuronas_B": 163,
+  "B_tambien_medidas_en_wt": 163
+ },
+ "factibilidad": {
+  "gusanos_con_30_o_mas_pulsos": 12,
+  "filas_prueba": 18751,
+  "frac_filas_prueba_con_memoria_wt": 0.9739747213481947
+ },
+ "ruido_base": {
+  "unc31": {
+   "gusanos": 15,
+   "sigma_mediana": 0.0694243304600956,
+   "deriva_t3_t1_mediana": 1.3086066584346632
+  },
+  "wt": {
+   "gusanos": 110,
+   "sigma_mediana": 0.060073094659360435,
+   "deriva_t3_t1_mediana": 1.1775227291755166
+  }
+ },
+ "sesiones_unc31_en_dandi": 0,
+ "potencia_aprox": {
+  "N0_gusanos12": {
+   "efecto_wt": 0.00527584492399925,
+   "desvio_por_gusano": 0.010684301422304445,
+   "ee": 0.0030842921511352868,
+   "potencia": 0.4015074829530981,
+   "efecto_minimo_80": 0.008636018023178803
+  },
+  "N0_gusanos9": {
+   "efecto_wt": 0.00527584492399925,
+   "desvio_por_gusano": 0.010684301422304445,
+   "ee": 0.003561433807434815,
+   "potencia": 0.31610530396314407,
+   "efecto_minimo_80": 0.009972014660817482
+  },
+  "N5_gusanos12": {
+   "efecto_wt": 0.005257503818798892,
+   "desvio_por_gusano": 0.010376674754727812,
+   "ee": 0.0029954879814676483,
+   "potencia": 0.41884115072736705,
+   "efecto_minimo_80": 0.008387366348109415
+  },
+  "N5_gusanos9": {
+   "efecto_wt": 0.005257503818798892,
+   "desvio_por_gusano": 0.010376674754727812,
+   "ee": 0.0034588915849092707,
+   "potencia": 0.32996736113734304,
+   "efecto_minimo_80": 0.009684896437745958
+  },
+  "N10_gusanos12": {
+   "efecto_wt": 0.004878190889932386,
+   "desvio_por_gusano": 0.00970567235832236,
+   "ee": 0.002801786274371862,
+   "potencia": 0.41336408550786297,
+   "efecto_minimo_80": 0.007845001568241214
+  },
+  "N10_gusanos9": {
+   "efecto_wt": 0.004878190889932386,
+   "desvio_por_gusano": 0.00970567235832236,
+   "ee": 0.0032352241194407868,
+   "potencia": 0.32557580934439845,
+   "efecto_minimo_80": 0.009058627534434203
+  }
+ }
+}

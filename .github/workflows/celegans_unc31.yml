@@ -1,0 +1,55 @@
+name: C. elegans unc-31 (memoria que ahorra pulsos)
+
+# Segunda máquina (regla 7). Corre cuando cambia celegans_unc31/lanzar.txt; la primera línea dice el modo
+# ("prueba" o "examen"). Baja los datos de OSF (Randi et al. 2023, nodo e2syt) con sha256 fijo en cada corrida:
+# los datos nunca se guardan en el repo. Los resultados se suben a la rama `resultados-unc31`.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "celegans_unc31/lanzar.txt"
+
+permissions:
+  contents: write
+
+jobs:
+  correr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Librerías (mismas versiones que el espacio de Claude)
+        run: pip install numpy==2.5.3 pandas==3.0.5 scipy==1.18.1 scikit-learn==1.9.1
+      - name: Bajar y verificar datos (OSF e2syt + lista de neuronas)
+        run: |
+          mkdir -p "$RUNNER_TEMP/dl/wt" "$RUNNER_TEMP/dl/unc31" "$RUNNER_TEMP/datos/conectoma"
+          curl -sL -o "$RUNNER_TEMP/dl/wt/x.tar.gz" https://osf.io/download/9mecf/
+          curl -sL -o "$RUNNER_TEMP/dl/unc31/x.tar.gz" https://osf.io/download/645be0da1a36880968548b22/
+          curl -sL -o "$RUNNER_TEMP/datos/conectoma/aconnectome_ids.txt" https://raw.githubusercontent.com/leiferlab/pumpprobe/1dbc5e0a2b609d54bc9b1c90c73d4e3bf183d3c7/pumpprobe/aconnectome_ids.txt
+          echo "d6e7b3d93175b40b7ae17bde2182835e9c2144388142c522ee9be3832f6ce836  $RUNNER_TEMP/dl/wt/x.tar.gz" | sha256sum -c
+          echo "8b99f6610dbb2d6ab0b8dd6ad15646fe1c120da25dd9bb725f36f530b2af321a  $RUNNER_TEMP/dl/unc31/x.tar.gz" | sha256sum -c
+          echo "bfcde4c0ccaadce2f69f44c858caddd7c6f5b27aaac878975042b19fa3f7442d  $RUNNER_TEMP/datos/conectoma/aconnectome_ids.txt" | sha256sum -c
+          python -I celegans_unc31/extraer_tar.py "$RUNNER_TEMP/dl/wt/x.tar.gz" "$RUNNER_TEMP/datos/wt_std" "$RUNNER_TEMP/datos/conectoma"
+          python -I celegans_unc31/extraer_tar.py "$RUNNER_TEMP/dl/unc31/x.tar.gz" "$RUNNER_TEMP/datos/unc31_std" "$RUNNER_TEMP/datos/conectoma"
+      - name: Correr
+        run: |
+          cd celegans_unc31
+          MODO=$(head -n1 lanzar.txt)
+          mkdir -p "$RUNNER_TEMP/out"
+          K7=$PWD/vendor_k7q2
+          python memoria_unc31.py extraer --k7q2 "$K7" --wt "$RUNNER_TEMP/datos/wt_std" --unc31 "$RUNNER_TEMP/datos/unc31_std" --cache "$RUNNER_TEMP/cache"
+          python memoria_unc31.py "$MODO" --k7q2 "$K7" --cache "$RUNNER_TEMP/cache" --salida "$RUNNER_TEMP/out/$MODO" --k 200 | tee "$RUNNER_TEMP/out/log_$MODO.txt"
+      - name: Subir resultados a la rama resultados-unc31
+        run: |
+          MODO=$(head -n1 celegans_unc31/lanzar.txt)
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git fetch origin resultados-unc31 || true
+          git checkout -B resultados-unc31 origin/resultados-unc31 2>/dev/null || git checkout --orphan resultados-unc31
+          git rm -rf --quiet . 2>/dev/null || true
+          mkdir -p actions && cp -r "$RUNNER_TEMP/out/"* actions/
+          git add actions && git commit -m "Actions ${{ github.run_id }}: $MODO" || true
+          git push origin resultados-unc31

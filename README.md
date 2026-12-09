@@ -12,3 +12,7 @@ sensor → motora. Cada cableado se entrena con las mismas semillas y se examina
 Circuito y código de referencia: Lechner, Hasani y Grosu (2018), arXiv 1803.08554,
 [`mlech26l/neuronal_circuit_policies`](https://github.com/mlech26l/neuronal_circuit_policies) (GPL-3.0).
 Este repositorio se distribuye bajo la misma licencia (GPL-3.0). Simulación pura: no contiene datos biológicos.
+
+
+## Otras carpetas
+- `celegans_unc31/` — C. elegans: ¿la memoria de otros gusanos le ahorra pulsos a una IA? (criterio, código, prueba del programa y resultados agregados; los datos se bajan de OSF, nunca se guardan acá).
