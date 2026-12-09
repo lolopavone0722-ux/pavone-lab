@@ -1,0 +1,38 @@
+name: Gusano (circuito TW contra cableados barajados)
+
+# Corre cuando cambia gusano/lanzar.txt. La primera línea del archivo dice qué brazos correr
+# (p. ej. "barajado,denso,tramposo" para la prueba del programa o "tw" después de congelar el criterio).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "gusano/lanzar.txt"
+
+jobs:
+  correr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar librerías
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install numpy scipy
+      - name: Correr (2 procesos por máquina, 40 partes en total)
+        run: |
+          cd gusano
+          BRAZOS=$(head -n1 lanzar.txt)
+          P=${{ matrix.parte }}
+          MAPEO=$(sed -n 2p lanzar.txt) python gusano_f1.py correr --brazos "$BRAZOS" --parte $((2*P)) --partes 40 --salida out &
+          MAPEO=$(sed -n 2p lanzar.txt) python gusano_f1.py correr --brazos "$BRAZOS" --parte $((2*P+1)) --partes 40 --salida out &
+          wait
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gusano-${{ matrix.parte }}
+          path: gusano/out/
+          retention-days: 90
