@@ -1,0 +1,469 @@
+Rol: revisor metodológico externo, crítico pero razonable. NO tenés acceso a ninguna memoria ni conversación previa: opiná SOLO sobre lo que sigue. Te paso (A) un criterio preregistrado y (B) el código que lo implementa, de un análisis con datos públicos de C. elegans (Randi et al., Nature 2023: estimulación optogenética de una neurona A y respuesta de las demás B, por gusano). El examen (12-18 gusanos mutantes unc-31, nunca usados) todavía NO se abrió. Buscá fallas graves que invaliden la conclusión (circularidad, fugas de información del examen al entrenamiento, test mal planteado para n chico, veredictos mal definidos, prueba del programa que no prueba lo que dice) y fallas menores.
+
+Puntos a verificar, numerados:
+1) ¿Hay alguna fuga de información de los gusanos unc-31 a los pesos, tasas o memoria usados para predecirlos? (ver predecir(), TC.rasgos/previos usa train_w = solo WT).
+2) ¿La permutación exacta de signos sobre las D_w por gusano (una cola) es adecuada para n≈12, dado que las D_w son promedios de 4 diferencias de AUC muy correlacionadas (N=0,5,10,15)?
+3) ¿El veredicto "NO TRANSFIERE" (signos sobre D_w − 0,005, p<0,05 hacia abajo) está bien definido y es justo, sabiendo que 0,005 sale de una exploración en WT (64 gusanos) que no se re-confirmó?
+4) ¿La prueba del programa (200 grupos de 12 WT como examen falso; caso real = WT con el efecto; caso nulo = identidad de A barajada dentro de gusano y tercio en el examen falso) mide bien potencia y falsas alarmas? ¿Hay algo que haga que sea optimista respecto del examen real WT→unc-31?
+5) ¿El filtro de "pulso válido" (el blanco tiene que responder a su propia estimulación) introduce algún sesgo en la comparación CON vs SIN?
+6) ¿El control "memoria unc-31" (par sacado de los otros unc-31 dejando afuera al propio, enchufado en el modelo CON entrenado en WT) es interpretable como lectura secundaria?
+7) Cualquier otra falla grave que veas.
+
+Al final, una línea: "VEREDICTO GLOBAL: correcto / corregir antes de abrir (falla grave) / correcto con observaciones".
+
+=== (A) CRITERIO ===
+# Criterio — ¿la memoria de otros gusanos le ahorra pulsos a una IA en un gusano nuevo? (unc-31)
+
+Escrito el 9/12/2026 a las ~02:45, **antes de escribir el código de la corrida y antes de mirar cualquier respuesta de
+los unc-31**. Del unc-31 solo se miró la estructura (paso 0: huecos, etiquetas, tiempos y σ de las bases previas a cada
+pulso; `paso0/RESUMEN.md`). Pedido de Lorenzo (02:26): seguir con los 12 gusanos útiles y "una vara justa a la cantidad de
+gusanos". No se copian ni multiplican gusanos como evidencia (copiar no suma información, y elegir "los que responden
+bien" obliga a mirar las respuestas); los gusanos repetidos y re-muestreados se usan solo en la prueba del programa,
+con los WT ya gastados.
+
+## Qué se confirma
+La exploración del "tipo de cambio" en los WT de desarrollo (`celegans_001075_k7q2/exploracion_par/criterio_tipo_cambio.md`,
+8/12): con la memoria del par A→B aprendida en otros gusanos, el modelo CON le ganó al modelo SIN por +0,0053 / +0,0053 /
++0,0049 / +0,0047 de AUC con N = 0 / 5 / 10 / 15 pulsos propios (64 gusanos), y CON(0) rindió como SIN con ~10-15 pulsos.
+Acá se repite **la misma medida** en datos nunca vistos: los mutantes unc-31 del mismo estudio, con la memoria aprendida
+**solo en los WT**. Es una transferencia más dura (otro genotipo).
+
+## Datos
+- **Entrenamiento (todo):** los 113 WT (`exported_data.tar.gz`, sha256 `d6e7b3d9…f6ce836`), grabación entera, ya
+  gastados. Pesos de los modelos, tasas espontáneas, respuesta general de B, potencia de A y memoria del par: todo sale
+  de acá.
+- **Examen (se abre una vez):** los unc-31 (`exported_data_unc31.tar.gz`, sha256 `8b99f661…2af321a`, OSF e2syt), grabación
+  entera. Ningún número de los unc-31 entra en ningún peso, tasa ni elección.
+- **Etiqueta de respuesta:** la del examen del par (`confirma_examen.extraer_tercios`, sin cambios): respuesta de 10 s,
+  base de 10 s, |pico de ΔF/F suavizado| ≥ max(3σ, 0,10), con **σ del mismo tercio de la grabación** (regla 24); pulso
+  válido = blanco identificado, seguido y que responde a su propia estimulación; filas solo donde B está seguida.
+  Ventanas sin pulso al azar (semilla 2, como en el examen) para la tasa espontánea (reglas 21 y 25).
+- **Inclusión (igual que en la exploración):** gusanos con **≥ 20 pulsos válidos**; pulsos en orden temporal; rango 0
+  = primer pulso válido. Si después del filtro de blanco quedan menos de 12 gusanos unc-31, se sigue con los que queden
+  y se informa (el paso 0 contó 12 con ≥ 34 pulsos estructurales, antes del filtro de blanco).
+- Los ids de los gusanos unc-31 se corren +1000 para que no choquen con los WT.
+
+## Modelos (sin cambios respecto de `tipo_cambio.py`)
+Logística L2, C = 1, rasgos estandarizados con los WT, encogimiento α = 5.
+- **Común (SIN):** tasa espontánea de B, respuesta general de B y potencia de A (de los WT); actividad previa de B en el
+  ensayo; cuántas veces se estudió el par en los WT (log); lo propio del gusano en sus primeros **N = 0, 5, 10, 15**
+  pulsos: respuesta de B (encogida hacia la de los WT) y su cantidad, respuesta del par en ese gusano (encogida hacia la
+  de B) y su cantidad. **SIN ya incluye la memoria "genérica"** (cómo responde B a cualquier estímulo en otros gusanos),
+  así que CON − SIN mide solo lo que aporta saber **qué neurona se estimuló** (el tercer modelo del plan queda adentro).
+- **CON:** común + respuesta del par A→B en los WT (y su interacción con la cantidad).
+- Pulsos de prueba: rango ≥ 15 (los mismos para todos los N). Los WT con ≥ 20 pulsos aportan sus filas de rango ≥ 15
+  para entrenar (rasgos de otros gusanos dejando afuera al propio, como en la exploración).
+
+## Medida principal y vara (fija, pensada para 12 gusanos)
+- Por gusano w: **D_w = media sobre N ∈ {0, 5, 10, 15} de [AUC_CON(N) − AUC_SIN(N)]** en sus filas de prueba. Cuentan
+  los gusanos con las dos clases en la prueba (los demás se informan, no se reemplazan). **D = media de D_w.**
+- Prueba: **permutación exacta de signos sobre gusanos** (las 2^n combinaciones; de una cola). No supone normalidad y es
+  válida con n chico; la unidad es el gusano (regla 18).
+- Referencia WT: **d_WT = +0,0050** (media de las cuatro diferencias de la exploración).
+- **Veredictos:**
+  - **CONFIRMA:** D > 0 y p(D ≤ 0) < 0,05.
+  - **NO TRANSFIERE:** la prueba de signos sobre (D_w − d_WT) da p < 0,05 hacia abajo (la memoria WT ayuda en unc-31
+    claramente menos que en los WT). No dice que la memoria "no sirva": dice que no viaja igual al mutante.
+  - **NO CONCLUYENTE:** ninguna de las dos. Se informa el efecto mínimo detectable (de la prueba del programa).
+- IC 95% de D por bootstrap de gusanos (2.000, semilla 0), informativo.
+
+## Secundarias (descriptivas, no deciden)
+1. **Ahorro en pulsos:** curvas de AUC media SIN(N) y CON(N); para CON(0), CON(5) y CON(10), cuántos pulsos necesita SIN
+   para igualarlo (interpolación lineal en la grilla 0/5/10/15; "> 15" si no llega). Diferencias CON(0) − SIN(N) con IC.
+2. **Rival al azar:** identidad de A barajada entre los pulsos de cada gusano unc-31 y del mismo tercio (pulsos
+   enteros), con modelos y memoria sin cambios; 200 barajadas (semillas 0-199). Se informa en qué puesto queda D real.
+3. **Memoria WT contra memoria unc-31:** la memoria del par sacada de los **otros** unc-31 (dejando afuera al propio),
+   enchufada en el mismo modelo CON entrenado en WT. Ayuda a leer un negativo ("la memoria no sirve" contra "el mutante
+   es otro animal").
+4. CON − SIN por N, con a favor / en contra por gusano; tasa con pulso contra sin pulso.
+- Rivales del proyecto: la "IA normal" es SIN (mismo modelo sin memoria biológica); el "azar" es la barajada; un
+  reservorio clásico **no aplica** a esta pregunta (no hay señal de entrada que procesar) y se dice así.
+
+## Prueba del programa (antes de abrir; reglas 10, 13 y 15)
+Con los WT solamente (ya gastados), repitiendo el diseño exacto con grupos de 12:
+- **K = 200 repeticiones** (semilla 20261209; cambio declarado a las ~02:55, antes de correrla: el plan decía 60, pero
+  una repetición tarda ~9 s y con 200 la tasa de falsas alarmas queda medida con ±1,5% en vez de ±3%. La prueba de humo
+  de 1 repetición se miró solo para medir el tiempo y que el código corre): se eligen 12 WT con ≥ 20 pulsos como
+  "examen falso"; se entrena con los demás WT; se calcula D, p y el veredicto.
+  - **Efecto real (caso ganable, regla 13):** los WT sí tienen el efecto, así que mide la **potencia empírica** con 12
+    gusanos.
+  - **Nulo (regla 15):** lo mismo, pero con la identidad de A barajada (mismo gusano, mismo tercio) en el examen falso.
+    Mide las **falsas alarmas**.
+- **Pasa si:** falsas alarmas de CONFIRMA ≤ 10% (esperado ~5%) y, en el caso ganable, NO TRANSFIERE ≤ 10%. La potencia
+  se informa tal cual (no tiene mínimo: la decisión de seguir con 12 ya la tomó Lorenzo); también el efecto mínimo
+  detectable (D medio con el que CONFIRMA sale en ≥ 80% de las repeticiones, estimado de la distribución).
+- Si no pasa, se corrige el código o la vara **antes** de abrir, se declara y se repite la prueba.
+- Al probar el script nunca se usan los unc-31 (ni siquiera en una prueba de humo).
+
+## Revisor externo y máquinas
+- Gemini 4 Hydrogen por API (esfuerzo máximo) revisa este criterio y la prueba del programa **antes** de abrir (regla
+  20). Si marca una falla grave, se corrige antes de abrir y se declara.
+- Dos máquinas si se puede (regla 7): espacio de Claude y GitHub Actions del repo público `pavone-lab` (los datos se
+  bajan de OSF en la corrida, nunca se guardan en el repo). Si no se puede, una máquina y se declara.
+
+## Qué entra al licuado
+Nada, sea cual sea el resultado: esto mide si la biología ahorra ejemplos, no es un módulo de cómputo.
+
+=== (B) CÓDIGO (memoria_unc31.py) ===
+"""¿La memoria de otros gusanos (WT) le ahorra pulsos a una IA en un gusano nuevo (unc-31)?  Regla en criterio.md.
+
+Reúsa sin cambios, del repo privado `cerebro-vivo` (rama experimento/celegans-001075-k7q2):
+  confirma_examen.extraer_tercios  -> etiqueta de respuesta (10 s, σ del mismo tercio) y ventanas sin pulso
+  tipo_cambio.preparar / rasgos     -> rango de pulsos (≥ 20) y rasgos SIN / CON
+Uso:
+  python memoria_unc31.py extraer  --k7q2 RUTA --wt DIR --unc31 DIR --cache DIR
+  python memoria_unc31.py prueba   --k7q2 RUTA --cache DIR --salida DIR [--k 60]
+  python memoria_unc31.py examen   --k7q2 RUTA --cache DIR --salida DIR
+`extraer` con --unc31 solo guarda las filas en el cache (no calcula nada sobre ellas). `prueba` nunca lee unc-31.
+"""
+import argparse
+import itertools
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.preprocessing import StandardScaler
+
+NS, FUTURO, MIN_PULSOS = (0, 5, 10, 15), 15, 20
+D_WT = 0.0050           # media de CON−SIN en la exploración WT (N = 0, 5, 10, 15)
+OFFSET_UNC = 1000
+SEMILLA_PRUEBA = 20261209
+
+
+def importar(k7q2):
+    sys.path.insert(0, k7q2)
+    sys.path.insert(0, os.path.join(k7q2, "exploracion_par"))
+    import confirma_examen as CE  # noqa: E402
+    import tipo_cambio as TC  # noqa: E402
+    import explora_par as X  # noqa: E402
+    return CE, TC, X
+
+
+# ---------------------------------------------------------------- extracción
+def extraer_todo(CE, datos):
+    """Todos los gusanos de la carpeta (extraer_tercios separa por el hash de examen: se llama con los dos)."""
+    Rs, Fs = [], []
+    for ex in (False, True):
+        R, F = CE.extraer_tercios(datos, examen=ex)
+        Rs.append(R)
+        Fs.append(F)
+    return pd.concat(Rs, ignore_index=True), pd.concat(Fs, ignore_index=True)
+
+
+def cmd_extraer(a):
+    CE, _, _ = importar(a.k7q2)
+    os.makedirs(a.cache, exist_ok=True)
+    for nombre, datos in (("wt", a.wt), ("unc31", a.unc31)):
+        if datos is None:
+            continue
+        t0 = time.time()
+        R, F = extraer_todo(CE, datos)
+        R.to_csv(os.path.join(a.cache, f"{nombre}_R.csv.gz"), index=False)
+        F.to_csv(os.path.join(a.cache, f"{nombre}_F.csv.gz"), index=False)
+        print(f"{nombre}: guardado ({time.time() - t0:.0f} s)", flush=True)
+        if nombre == "wt":
+            print(f"  WT filas {len(R)}, gusanos {R.gusano.nunique()}", flush=True)
+
+
+def cargar(cache, nombre):
+    R = pd.read_csv(os.path.join(cache, f"{nombre}_R.csv.gz"))
+    F = pd.read_csv(os.path.join(cache, f"{nombre}_F.csv.gz"))
+    if nombre == "unc31":
+        R["gusano"] += OFFSET_UNC
+        F["gusano"] += OFFSET_UNC
+    return R, F
+
+
+# ---------------------------------------------------------------- modelo
+def predecir(TC, R, F, train_w, test_w, par_alt=None):
+    """Entrena SIN y CON con las filas futuras de train_w y predice las de test_w. R ya pasó por preparar()."""
+    y = R.y.to_numpy()
+    fut = (R.rango >= FUTURO).to_numpy()
+    tr = fut & R.gusano.isin(train_w).to_numpy()
+    te = fut & R.gusano.isin(test_w).to_numpy()
+    pred = {}
+    for N in NS:
+        comun, con, _ = TC.rasgos(R, F, train_w, N)
+        modelos = {"sin": comun, "con": con}
+        if par_alt is not None:
+            par, npar = par_alt
+            modelos["con_unc"] = np.column_stack([comun, TC.L(par), TC.L(par) * np.log1p(npar)])
+        fit = {}
+        for nombre in ("sin", "con"):
+            Z = modelos[nombre]
+            sc = StandardScaler().fit(Z[tr])
+            m = LogisticRegression(C=1.0, max_iter=3000).fit(sc.transform(Z[tr]), y[tr])
+            fit[nombre] = (sc, m)
+            pred[(nombre, N)] = m.predict_proba(sc.transform(Z[te]))[:, 1]
+        if par_alt is not None:   # mismo modelo CON (pesos de WT), memoria del par sacada de otros unc-31
+            sc, m = fit["con"]
+            pred[("con_unc", N)] = m.predict_proba(sc.transform(modelos["con_unc"][te]))[:, 1]
+    return R[te].reset_index(drop=True), pred
+
+
+def auc_gusanos(Rt, p):
+    out = {}
+    for gw, d in Rt.assign(p=p).groupby("gusano"):
+        if d.y.nunique() == 2:
+            out[gw] = roc_auc_score(d.y, d.p)
+    return pd.Series(out, dtype=float)
+
+
+def resumir(Rt, pred):
+    auc = {k: auc_gusanos(Rt, v) for k, v in pred.items()}
+    difs = pd.concat({N: auc[("con", N)] - auc[("sin", N)] for N in NS}, axis=1)
+    Dw = difs.mean(axis=1).dropna()
+    return auc, difs, Dw
+
+
+def signos_exacto(x):
+    """p de una cola hacia arriba y hacia abajo para la media, con todas las 2^n inversiones de signo."""
+    x = np.asarray(x, float)
+    n = len(x)
+    if n == 0:
+        return np.nan, np.nan
+    if n <= 20:
+        S = np.array(list(itertools.product([1, -1], repeat=n)))
+    else:
+        S = np.random.default_rng(0).choice([1, -1], size=(1 << 18, n))
+    m = (S * np.abs(x)).mean(1)
+    obs = x.mean()
+    return float(np.mean(m >= obs - 1e-15)), float(np.mean(m <= obs + 1e-15))
+
+
+def veredicto(Dw):
+    p_arriba, _ = signos_exacto(Dw.values)
+    _, p_abajo_wt = signos_exacto(Dw.values - D_WT)
+    D = float(Dw.mean())
+    if D > 0 and p_arriba < 0.05:
+        v = "CONFIRMA"
+    elif p_abajo_wt < 0.05:
+        v = "NO TRANSFIERE"
+    else:
+        v = "NO CONCLUYENTE"
+    return v, D, p_arriba, p_abajo_wt
+
+
+def barajar_test(X, R, test_w, semilla):
+    """Identidad de A barajada entre pulsos del mismo gusano y tercio, solo en los gusanos de examen."""
+    m = R.gusano.isin(test_w).to_numpy()
+    S = R.copy()
+    S.loc[m, "j"] = X.barajar(R[m], semilla)["j"].to_numpy()
+    return S
+
+
+def boot_ic(x, semilla=0, n=2000):
+    rng = np.random.default_rng(semilla)
+    x = np.asarray(x, float)
+    b = [rng.choice(x, len(x), replace=True).mean() for _ in range(n)]
+    return [float(np.percentile(b, 2.5)), float(np.percentile(b, 97.5))]
+
+
+# ---------------------------------------------------------------- prueba del programa (solo WT)
+def cmd_prueba(a):
+    _, TC, X = importar(a.k7q2)
+    os.makedirs(a.salida, exist_ok=True)
+    R, F = cargar(a.cache, "wt")
+    R = TC.preparar(R).reset_index(drop=True)
+    gus = np.array(sorted(R.gusano.unique()))
+    print(f"WT con ≥ {MIN_PULSOS} pulsos: {len(gus)}", flush=True)
+    rng = np.random.default_rng(SEMILLA_PRUEBA)
+    filas = []
+    for k in range(a.k):
+        test_w = rng.choice(gus, 12, replace=False)
+        train_w = np.setdiff1d(gus, test_w)
+        for caso in ("real", "nulo"):
+            Ru = R if caso == "real" else barajar_test(X, R, test_w, 1000 + k)
+            Rt, pred = predecir(TC, Ru, F, train_w, test_w)
+            _, _, Dw = resumir(Rt, pred)
+            v, D, pa, pb = veredicto(Dw)
+            filas.append(dict(rep=k, caso=caso, n=len(Dw), D=D, p_arriba=pa, p_abajo_wt=pb, veredicto=v,
+                              a_favor=int((Dw > 0).sum())))
+        print(k, filas[-2]["veredicto"], round(filas[-2]["D"], 4), "|", filas[-1]["veredicto"],
+              round(filas[-1]["D"], 4), flush=True)
+    T = pd.DataFrame(filas)
+    T.to_csv(os.path.join(a.salida, "prueba_repeticiones.csv"), index=False)
+    res = {}
+    for caso, d in T.groupby("caso"):
+        res[caso] = {"repeticiones": int(len(d)), "D_medio": float(d.D.mean()), "D_desvio": float(d.D.std()),
+                     **{f"frac_{v.replace(' ', '_')}": float((d.veredicto == v).mean())
+                        for v in ("CONFIRMA", "NO TRANSFIERE", "NO CONCLUYENTE")}}
+    sd = float(T[T.caso == "real"].D.std())
+    res["efecto_minimo_detectable_80"] = float(np.quantile(T[T.caso == "nulo"].D, 0.95) + 0.84 * sd)
+    res["pasa"] = bool(res["nulo"]["frac_CONFIRMA"] <= 0.10 and res["real"]["frac_NO_TRANSFIERE"] <= 0.10)
+    json.dump(res, open(os.path.join(a.salida, "prueba_resumen.json"), "w"), indent=1, ensure_ascii=False)
+    print(json.dumps(res, indent=1, ensure_ascii=False))
+
+
+# ---------------------------------------------------------------- examen (unc-31, se abre una vez)
+def cmd_examen(a):
+    _, TC, X = importar(a.k7q2)
+    os.makedirs(a.salida, exist_ok=True)
+    Rw, Fw = cargar(a.cache, "wt")
+    Ru, Fu = cargar(a.cache, "unc31")
+    R0 = pd.concat([Rw, Ru], ignore_index=True)
+    F = pd.concat([Fw, Fu], ignore_index=True)
+    R = TC.preparar(R0).reset_index(drop=True)
+    train_w = np.array(sorted(R.gusano[R.gusano < OFFSET_UNC].unique()))
+    test_w = np.array(sorted(R.gusano[R.gusano >= OFFSET_UNC].unique()))
+    unc_pulsos = Ru.groupby("gusano").pulso.nunique()
+    print(f"WT entrenamiento {len(train_w)} · unc-31 con ≥ {MIN_PULSOS} pulsos {len(test_w)} "
+          f"(unc-31 con filas: {Ru.gusano.nunique()})", flush=True)
+    # memoria alternativa: par sacado de los OTROS unc-31 (todas sus filas, dejando afuera al propio)
+    rb_wt = None
+    esp, rb, pa, par, npar = TC.previos(R, F, train_w)
+    rb_wt = rb
+    m_unc = (R.gusano >= OFFSET_UNC)
+    Rall_unc = R.copy()
+    par_unc, npar_unc = X.tasa_loo(Rall_unc, ["j", "i"], m_unc, rb_wt)
+    Rt, pred = predecir(TC, R, F, train_w, test_w, par_alt=(par_unc, npar_unc))
+    auc, difs, Dw = resumir(Rt, pred)
+    v, D, pa_, pb_ = veredicto(Dw)
+    res = {"veredicto": v, "D": D, "D_ic95": boot_ic(Dw.values), "p_arriba": pa_, "p_abajo_vs_dWT": pb_,
+           "gusanos_con_auc": int(len(Dw)), "a_favor": int((Dw > 0).sum()),
+           "gusanos_unc31_con_filas": int(Ru.gusano.nunique()), "gusanos_unc31_incluidos": int(len(test_w)),
+           "pulsos_validos_por_gusano_unc31": {int(k): int(v_) for k, v_ in unc_pulsos.items()},
+           "filas_prueba": int(len(Rt)), "tasa_con_pulso_unc31": float(Ru.y.mean()),
+           "tasa_sin_pulso_unc31": float(Fu.y.mean())}
+    res["auc_media"] = {f"{k[0]}_{k[1]}": float(s.mean()) for k, s in auc.items()}
+    res["con_menos_sin_por_N"] = {str(N): {"media": float(difs[N].dropna().mean()), "ic95": boot_ic(difs[N].dropna()),
+                                           "a_favor": int((difs[N].dropna() > 0).sum())} for N in NS}
+    # ahorro: pulsos que necesita SIN para igualar CON(n)
+    sin = np.array([res["auc_media"][f"sin_{N}"] for N in NS])
+    aho = {}
+    for n in (0, 5, 10):
+        meta = res["auc_media"][f"con_{n}"]
+        if sin[0] >= meta:
+            aho[str(n)] = 0.0
+        elif sin[-1] < meta:
+            aho[str(n)] = "> 15"
+        else:
+            k = int(np.argmax(sin >= meta))
+            aho[str(n)] = float(NS[k - 1] + (meta - sin[k - 1]) / (sin[k] - sin[k - 1]) * (NS[k] - NS[k - 1]))
+    res["ahorro_pulsos_SIN_para_igualar_CON"] = aho
+    res["con0_menos_sinN"] = {str(N): {"media": float((auc[("con", 0)] - auc[("sin", N)]).dropna().mean()),
+                                       "ic95": boot_ic((auc[("con", 0)] - auc[("sin", N)]).dropna())} for N in NS[1:]}
+    du = pd.concat({N: auc[("con_unc", N)] - auc[("sin", N)] for N in NS}, axis=1).mean(axis=1).dropna()
+    res["memoria_unc31_menos_sin"] = {"media": float(du.mean()), "ic95": boot_ic(du.values),
+                                      "a_favor": int((du > 0).sum())}
+    pd.DataFrame({"D_w": Dw, "D_w_memoria_unc31": du}).join(difs.add_prefix("con_menos_sin_N")).to_csv(
+        os.path.join(a.salida, "examen_por_gusano.csv"))
+    # rival al azar: 200 barajadas de A en los unc-31
+    bar = []
+    for s in range(200):
+        S = barajar_test(X, R, test_w, s)
+        Rt_s, pred_s = predecir(TC, S, F, train_w, test_w)
+        _, _, Dw_s = resumir(Rt_s, pred_s)
+        bar.append(float(Dw_s.mean()))
+        if s % 20 == 0:
+            print(f"  barajada {s}: {bar[-1]:.4f}", flush=True)
+    res["barajadas"] = {"n": 200, "media": float(np.mean(bar)), "p95": float(np.percentile(bar, 95)),
+                        "real_supera_a": int(np.sum(np.array(bar) < D))}
+    json.dump(res, open(os.path.join(a.salida, "examen_resumen.json"), "w"), indent=1, ensure_ascii=False)
+    print(json.dumps(res, indent=1, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("modo", choices=["extraer", "prueba", "examen"])
+    p.add_argument("--k7q2", required=True)
+    p.add_argument("--wt")
+    p.add_argument("--unc31")
+    p.add_argument("--cache", required=True)
+    p.add_argument("--salida")
+    p.add_argument("--k", type=int, default=60)
+    a = p.parse_args()
+    {"extraer": cmd_extraer, "prueba": cmd_prueba, "examen": cmd_examen}[a.modo](a)
+
+=== (B2) funciones reusadas de tipo_cambio.py ===
+L = X.logit
+
+
+def preparar(R):
+    """Rango temporal del pulso dentro de cada gusano; solo gusanos con >= 20 pulsos."""
+    P = R[["gusano", "pulso"]].drop_duplicates().sort_values(["gusano", "pulso"])
+    P["rango"] = P.groupby("gusano").cumcount()
+    n = P.groupby("gusano").size()
+    P = P[P.gusano.isin(n[n >= MIN_PULSOS].index)]
+    return R.merge(P, on=["gusano", "pulso"])
+
+
+def previos(R, F, trm_w):
+    """Tasas de otros gusanos (sin el propio para los de entrenamiento), sobre todas las filas de esos gusanos."""
+    trm = R.gusano.isin(trm_w)
+    g = R.loc[trm, "y"].mean()
+    Ftr = F[F.gusano.isin(trm_w)]
+    gs = Ftr["y"].mean()
+    tot = Ftr.groupby("i")["y"].agg(["sum", "count"])
+    own = Ftr.groupby(["i", "gusano"])["y"].agg(["sum", "count"])
+    ks, ns = R["i"].map(tot["sum"]).fillna(0).to_numpy(), R["i"].map(tot["count"]).fillna(0).to_numpy()
+    idx = pd.MultiIndex.from_frame(R[["i", "gusano"]])
+    ko, no = own["sum"].reindex(idx).fillna(0).to_numpy(), own["count"].reindex(idx).fillna(0).to_numpy()
+    ks, ns = np.where(trm, ks - ko, ks), np.where(trm, ns - no, ns)
+    esp = (ks + ALFA * gs) / (ns + ALFA)
+    rb, _ = X.tasa_loo(R, ["i"], trm, g)
+    pa, _ = X.tasa_loo(R, ["j"], trm, g)
+    par, npar = X.tasa_loo(R, ["j", "i"], trm, rb)
+    return esp, rb, pa, par, npar
+
+
+def propios(R, N, rb_otros):
+    """Rasgos del propio gusano con sus primeros N pulsos (solo filas donde B se midió)."""
+    hist = R[R.rango < N]
+    kB = hist.groupby(["gusano", "i"]).y.agg(["sum", "count"])
+    kP = hist.groupby(["gusano", "j", "i"]).y.agg(["sum", "count"])
+    iB = pd.MultiIndex.from_frame(R[["gusano", "i"]])
+    iP = pd.MultiIndex.from_frame(R[["gusano", "j", "i"]])
+    sB, nB = kB["sum"].reindex(iB).fillna(0).to_numpy(), kB["count"].reindex(iB).fillna(0).to_numpy()
+    sP, nP = kP["sum"].reindex(iP).fillna(0).to_numpy(), kP["count"].reindex(iP).fillna(0).to_numpy()
+    rbo = (sB + ALFA * rb_otros) / (nB + ALFA)
+    paro = (sP + ALFA * rbo) / (nP + ALFA)
+    return rbo, nB, paro, nP
+
+
+def rasgos(R, F, trm_w, N):
+    esp, rb, pa, par, npar = previos(R, F, trm_w)
+    rbo, nB, paro, nP = propios(R, N, rb)
+    comun = np.column_stack([L(esp), L(rb), L(pa), R.pre_sd_z.clip(0, 20), R.pre_last_z.clip(-20, 20), np.log1p(npar),
+                             L(rbo), np.log1p(nB), L(paro), np.log1p(nP)])
+    con = np.column_stack([comun, L(par), L(par) * np.log1p(npar)])
+    return comun, con, nP
+
+=== (B3) tasa_loo y barajar de explora_par.py ===
+def tasa_loo(df, claves, train_mask, prior, alfa=ALFA):
+    """Tasa encogida por claves con gusanos de entrenamiento; filas de entrenamiento dejan afuera a su gusano."""
+    tr = df[train_mask]
+    tot = tr.groupby(claves)["y"].agg(["sum", "count"])
+    own = tr.groupby(claves + ["gusano"])["y"].agg(["sum", "count"])
+    ix = pd.MultiIndex.from_frame(df[claves]) if len(claves) > 1 else pd.Index(df[claves[0]])
+    k = tot["sum"].reindex(ix).fillna(0).to_numpy(float)
+    n = tot["count"].reindex(ix).fillna(0).to_numpy(float)
+    idx = pd.MultiIndex.from_frame(df[claves + ["gusano"]])
+    ko = own["sum"].reindex(idx).fillna(0).to_numpy()
+    no = own["count"].reindex(idx).fillna(0).to_numpy()
+    tm = train_mask.to_numpy() if hasattr(train_mask, "to_numpy") else train_mask
+    k = np.where(tm, k - ko, k)
+    n = np.where(tm, n - no, n)
+    return (k + alfa * prior) / (n + alfa), n
+
+
+def logit(p):
+def barajar(R, semilla):
+    rng = np.random.default_rng(semilla)
+    P = R[["gusano", "bloque", "pulso", "j"]].drop_duplicates(["gusano", "pulso"])
+    nuevo = {}
+    for _, d in P.groupby(["gusano", "bloque"]):
+        js = d["j"].to_numpy().copy()
+        rng.shuffle(js)
+        nuevo.update({(gw, k): jj for gw, k, jj in zip(d["gusano"], d["pulso"], js)})
+    S = R.copy()
+    S["j"] = [nuevo[(gw, k)] for gw, k in zip(S["gusano"], S["pulso"])]
+    return S
+
+
+def main(datos, salida):
