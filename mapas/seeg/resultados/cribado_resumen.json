@@ -1,0 +1,112 @@
+{
+ "pacientes": 27,
+ "pares": 31419,
+ "tasa_respuesta": 0.33788471943728315,
+ "examen_guardado": [
+  "sub-01",
+  "sub-04",
+  "sub-09",
+  "sub-19",
+  "sub-28",
+  "sub-29",
+  "sub-30",
+  "sub-31",
+  "sub-32"
+ ],
+ "N0": {
+  "pacientes": 27,
+  "auc_DISTANCIA": 0.7501798990629835,
+  "auc_MAPA": 0.7619071068358649,
+  "auc_ROTADO": 0.7490751412814727,
+  "MAPA_menos_DISTANCIA": {
+   "media": 0.011727207772881342,
+   "ic95": [
+    0.006463403244186381,
+    0.0175247577235155
+   ],
+   "a_favor": 22
+  },
+  "MAPA_menos_ROTADO": {
+   "media": 0.012831965554392177,
+   "ic95": [
+    0.007319297611320688,
+    0.0187920469257163
+   ],
+   "a_favor": 22
+  },
+  "MAPA_supera_rotados_mediana_de_20": 20.0,
+  "rotaciones_con_AUC_media_menor_que_MAPA": 20
+ },
+ "N1": {
+  "pacientes": 27,
+  "auc_DISTANCIA": 0.8066388538584891,
+  "auc_MAPA": 0.8116090457733894,
+  "auc_ROTADO": 0.8063629009368205,
+  "MAPA_menos_DISTANCIA": {
+   "media": 0.004970191914900203,
+   "ic95": [
+    0.002534589938335307,
+    0.007782051085790944
+   ],
+   "a_favor": 22
+  },
+  "MAPA_menos_ROTADO": {
+   "media": 0.0052461448365687564,
+   "ic95": [
+    0.002658766543468153,
+    0.008204477401277227
+   ],
+   "a_favor": 23
+  },
+  "MAPA_supera_rotados_mediana_de_20": 20.0,
+  "rotaciones_con_AUC_media_menor_que_MAPA": 20
+ },
+ "N2": {
+  "pacientes": 27,
+  "auc_DISTANCIA": 0.8339667674491651,
+  "auc_MAPA": 0.8370790064384027,
+  "auc_ROTADO": 0.8338142094129551,
+  "MAPA_menos_DISTANCIA": {
+   "media": 0.003112238989237757,
+   "ic95": [
+    0.0015715640259112446,
+    0.00498170579082902
+   ],
+   "a_favor": 21
+  },
+  "MAPA_menos_ROTADO": {
+   "media": 0.0032647970254475293,
+   "ic95": [
+    0.001564363468296019,
+    0.00527862965875155
+   ],
+   "a_favor": 21
+  },
+  "MAPA_supera_rotados_mediana_de_20": 19.0,
+  "rotaciones_con_AUC_media_menor_que_MAPA": 20
+ },
+ "N4": {
+  "pacientes": 27,
+  "auc_DISTANCIA": 0.8564006568485625,
+  "auc_MAPA": 0.8583016664559191,
+  "auc_ROTADO": 0.8563031022486761,
+  "MAPA_menos_DISTANCIA": {
+   "media": 0.0019010096073566061,
+   "ic95": [
+    0.0007849721151579033,
+    0.0032822009097427016
+   ],
+   "a_favor": 22
+  },
+  "MAPA_menos_ROTADO": {
+   "media": 0.0019985642072428166,
+   "ic95": [
+    0.0007701112084652803,
+    0.003468473307409515
+   ],
+   "a_favor": 20
+  },
+  "MAPA_supera_rotados_mediana_de_20": 18.0,
+  "rotaciones_con_AUC_media_menor_que_MAPA": 20
+ }
+}
