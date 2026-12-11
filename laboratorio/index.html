@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Laboratorio Virtual · Pavone Lab</title>
+<meta name="description" content="Laboratorio virtual de Pavone Lab: recorré las salas, hablá con los científicos y mirá qué funcionó y qué no.">
+<meta name="theme-color" content="#0c141d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOZ: laboratorio serio con alma de serie; cálido, honesto, nada de juguete.
+   IDEA: la maqueta viva de un laboratorio de neurociencia; la interfaz flota encima como vidrio oscuro.
+   COLOR: fondo #0c141d, texto #dce6ef, un color fijo por fuente; rojo #D55E00 solo para alertas. */
+:root{color-scheme:dark;--bg:#0c141d;--ink:#dce6ef;--mute:#8a97a6;--card:rgba(15,25,35,.9);--line:rgba(120,150,180,.25);--acc:#56B4E9;--eeg:#F0E442;--alert:#D55E00;--pw:420px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow:hidden}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;margin:0;line-height:1.15}
+button,select,input,textarea{font:600 15px "Instrument Sans",system-ui,sans-serif;color:var(--ink)}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(15,25,35,.82);padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--eeg);outline-offset:2px}
+.go{background:var(--acc);color:#06121c;border-color:var(--acc);font-weight:700}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{position:fixed;inset:0}
+#view{position:absolute;inset:0}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#view::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(4,8,12,.45) 100%)}
+#tags{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.tag{position:absolute;left:0;top:0;pointer-events:auto;min-height:0;padding:4px 10px 4px 6px;border-radius:999px;background:rgba(12,20,29,.85);border:1px solid var(--line);display:flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap;backdrop-filter:blur(6px);will-change:transform}
+.tag i{width:9px;height:9px;border-radius:50%;flex:none}
+.tag b{font-weight:700}.tag span{color:var(--mute);font-weight:600}
+.tag.talk{border-color:var(--eeg)}
+#boot{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:var(--bg);color:var(--mute);transition:opacity .6s}
+#boot b{display:block;font:600 22px "Source Serif 4",serif;color:var(--ink);margin-bottom:6px}
+#hud{position:absolute;left:0;top:0;right:0;padding:12px max(1.6vw,12px);display:flex;gap:10px;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.brand{display:flex;gap:10px;align-items:center;pointer-events:auto}
+.logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;background:radial-gradient(circle at 35% 35%,#7fd0ff,#0072B2 60%,#04304d);box-shadow:0 0 18px rgba(86,180,233,.45)}
+.logo svg{width:26px;height:26px}
+.brand h1{font-size:clamp(19px,2.3vw,25px);text-shadow:0 2px 10px rgba(0,0,0,.6)}
+.brand p{margin:1px 0 0;font-size:13px;color:var(--mute)}
+#top{display:flex;gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.seg button{border:0;border-radius:0;background:transparent;min-height:40px}.seg .on{background:var(--ink);color:#0c141d}
+#dock{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:18px;background:rgba(12,20,29,.75);border:1px solid var(--line);backdrop-filter:blur(10px);max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none}
+#dock button{flex:none;border-color:transparent;background:transparent}#dock button:hover{background:rgba(120,150,180,.16)}#dock .go{background:var(--acc)}
+#panel{position:absolute;top:0;right:0;bottom:0;width:var(--pw);background:rgba(10,17,25,.95);border-left:1px solid var(--line);backdrop-filter:blur(14px);display:flex;flex-direction:column}
+#panel[hidden]{display:none}
+.with-panel #view,.with-panel #hud{right:var(--pw)}.with-panel #dock{left:calc((100% - var(--pw))/2);max-width:calc(100% - var(--pw) - 16px)}
+.ph{display:flex;gap:10px;align-items:center;padding:14px 14px 8px}
+.ph .dot{width:14px;height:14px;border-radius:4px;flex:none}
+.pt{flex:1}.pt h2{font-size:23px}.pt p{margin:2px 0 0;font-size:13px;color:var(--mute)}
+.crumb{font-size:12px;color:var(--mute);padding:0 14px}
+.x{width:44px;padding:0;flex:none}
+.pb{flex:1;overflow-y:auto;padding:6px 14px 16px;display:flex;flex-direction:column;gap:12px;min-height:0}
+.card{background:#111d29;border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.card p{margin:0}.pb>p{margin:0}.card h3{font-size:18px}
+.st{display:inline-flex;gap:7px;align-items:center;font-size:13px;font-weight:700}.st i{width:10px;height:10px;border-radius:50%}
+ul.l{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.tbl{border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+table{border-collapse:collapse;font-size:13px;width:100%}th,td{padding:7px 9px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}th{background:#14212e;font-weight:700}
+.src{font-size:12px;color:var(--mute)}
+.warn{border:1px solid var(--alert);background:rgba(213,94,0,.1);border-radius:12px;padding:10px 12px;font-size:14px}
+.team{display:flex;flex-direction:column;gap:8px}
+.tm{display:flex;gap:10px;align-items:center;text-align:left;padding:10px 12px;height:auto}
+.tm b{display:block;font:600 17px "Source Serif 4",serif}.tm span{display:block;font-size:13px;color:var(--mute);font-weight:600}
+.face{width:46px;height:46px;border-radius:50%;flex:none;background:#1b2a38;overflow:hidden;display:grid;place-items:center}
+.face img{width:100%;height:100%;object-fit:cover}
+.msgs{display:flex;flex-direction:column;gap:8px;min-height:120px}
+.msg{max-width:90%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+.msg.yo{align-self:flex-end;background:var(--acc);color:#06121c;border-bottom-right-radius:4px}
+.msg.ellos{align-self:flex-start;background:#18283a;border-bottom-left-radius:4px}
+.msg small{display:block;margin-top:4px;color:var(--mute);font-size:12px}
+.msg.yo small{color:#0b3550}
+.comp{display:flex;flex-direction:column;gap:8px;padding:10px 14px 14px;border-top:1px solid var(--line)}
+.comp .row{display:flex;gap:8px;flex-wrap:wrap}
+textarea,input,select{width:100%;background:#0f1a25;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;font-weight:400}
+textarea{resize:none}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{border-radius:999px;font-weight:600;color:var(--mute);min-height:38px;font-size:14px}
+abbr.g{text-decoration:underline dotted;cursor:help;text-underline-offset:3px}
+#tip{position:fixed;z-index:20;max-width:300px;background:#f4f7fa;color:#0c141d;border-radius:12px;padding:10px 12px;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.45);pointer-events:none}
+#tip b{display:block}
+#tour{position:absolute;left:50%;bottom:86px;transform:translateX(-50%);width:min(560px,calc(100% - 20px));background:rgba(12,20,29,.95);border:1px solid var(--acc);border-radius:18px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+#tour[hidden]{display:none}
+#tour .pl{width:52px;height:52px;border-radius:50%;flex:none;background:radial-gradient(circle at 40% 35%,#ffffff,#cfe3f2 45%,#56B4E9);display:grid;place-items:center;font:700 22px "Source Serif 4"}
+#tour p{margin:0 0 8px}
+#toast{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);background:#f4f7fa;color:#0c141d;font-weight:700;padding:10px 14px;border-radius:12px;max-width:min(92%,460px);box-shadow:0 6px 24px rgba(0,0,0,.4);z-index:5}
+.demo{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;color:#0c141d;background:var(--eeg);border-radius:6px;padding:1px 6px}
+@media(max-width:760px){
+  :root{--ph:64dvh}
+  #hud{flex-direction:column;gap:6px;padding:10px}
+  .brand h1{font-size:18px}.logo{width:36px;height:36px}
+  #dock{left:8px;right:8px;transform:none;max-width:none}
+  #panel{top:auto;left:0;width:auto;height:var(--ph);border-left:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0}
+  .with-panel #view{right:0;bottom:var(--ph)}.with-panel #hud{right:0}.with-panel #dock{display:none}
+  #tour{bottom:76px}
+}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<div id="app">
+  <div id="view"><canvas id="gl" aria-label="Laboratorio 3D de Pavone Lab: salas y científicos"></canvas><div id="tags"></div>
+    <div id="boot"><div><b>Abriendo el laboratorio…</b><span id="bootmsg">Encendiendo las neuronas</span></div></div></div>
+  <header id="hud">
+    <div class="brand"><div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><circle cx="12" cy="12" r="2.6" fill="#fff"/><path d="M12 9.4V3M12 14.6V21M9.6 11L4 7.6M14.4 13L20 16.4M9.6 13L4 16.4M14.4 11L20 7.6"/></svg></div>
+      <div><h1>Pavone Lab</h1><p>Laboratorio virtual</p></div></div>
+    <div id="top">
+      <div class="seg" role="group" aria-label="Modo de lectura"><button id="mSimple" class="on" aria-pressed="true">Modo simple</button><button id="mCient" aria-pressed="false">Científico</button></div>
+      <button id="bAyuda" aria-label="Ayuda y glosario">?</button>
+      <button id="bInstalar" hidden>Instalar app</button>
+    </div>
+  </header>
+  <nav id="dock" aria-label="Acciones">
+    <button class="go" id="bTour">Recorrido con Pulso</button>
+    <button id="bPlano">Plano</button>
+    <button id="bEquipo">Científicos</button>
+    <button id="bPreg">Preguntale a un científico</button>
+    <button id="bConf">Configuración</button>
+  </nav>
+  <aside id="panel" hidden aria-live="polite"></aside>
+  <div id="tour" hidden role="dialog" aria-label="Recorrido guiado"><div class="pl" aria-hidden="true">P</div><div style="flex:1"><p id="tourTxt"></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="tourPrev">Atrás</button><button class="go" id="tourNext">Seguir</button><button id="tourEnd">Terminar</button></div></div></div>
+  <div id="tip" hidden></div>
+  <div id="toast" role="status" hidden></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

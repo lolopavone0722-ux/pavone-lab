@@ -15,4 +15,5 @@ Este repositorio se distribuye bajo la misma licencia (GPL-3.0). Simulación pur
 
 
 ## Otras carpetas
+- `laboratorio/` — **Laboratorio virtual** (app instalable): salas con los resultados del proyecto, 5 científicos ficticios en 3D y charla con Gemini. Abrir: https://lolopavone0722-ux.github.io/pavone-lab/laboratorio/ — solo textos y números agregados, sin datos crudos.
 - `celegans_unc31/` — C. elegans: ¿la memoria de otros gusanos le ahorra pulsos a una IA? (criterio, código, prueba del programa y resultados agregados; los datos se bajan de OSF, nunca se guardan acá).
