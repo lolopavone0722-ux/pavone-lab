@@ -1,6 +1,6 @@
-# Pavone Lab — Laboratorio virtual (Fase 1)
+# Estación Pavone — Laboratorio virtual (v2: base en el medio del mar)
 
-Un laboratorio 3D que explica el proyecto "Segundo cerebro VIVO": salas con lo que se midió de verdad, cinco científicos ficticios con los que se puede charlar, y un recorrido guiado por el robot Pulso. Es una PWA: se instala como app de escritorio desde Edge o Chrome y se actualiza sola.
+Una base de investigación sobre el mar (estilo taller de alta tecnología) donde vive el proyecto "Segundo cerebro VIVO": módulos con lo que se midió de verdad, cinco científicos ficticios que caminan y trabajan en sus puestos, Claude como holograma que arma pedidos con todo el contexto, y herramientas para laburar (tareas, experimentos con criterio fijado antes, notas, bitácora, búsqueda Ctrl K, modo cine). Es una PWA: se instala como app de escritorio desde Edge o Chrome y se actualiza sola.
 
 **Abrir:** https://lolopavone0722-ux.github.io/pavone-lab/laboratorio/
 **Instalar en el escritorio (Edge):** abrir el link → menú `…` → *Aplicaciones* → *Instalar este sitio como aplicación* (o el botón "Instalar app" de arriba a la derecha).
@@ -11,10 +11,13 @@ Un laboratorio 3D que explica el proyecto "Segundo cerebro VIVO": salas con lo q
 laboratorio/
   index.html            interfaz (paneles, dock, recorrido) + importmap de three.js
   js/data.js            TODO el contenido: salas, científicos, glosario, recorrido, base de respuestas (KB)
-  js/world.js           el edificio 3D, carteles, utilería animada y el robot Pulso
-  js/avatar.js          carga y anima a los científicos (respiración, parpadeo, boca, gestos)
-  js/chat.js            motor de charla: local (KB) o Gemini (API de Google)
-  js/main.js            cámara, selección, paneles, recorrido, instalación
+  js/world.js           mar, cielo según la hora, plataforma, faro, lancha, módulos y utilería de cada sala
+  js/stark.js           edificio vidriado, piso pulido, hologramas, racks, centrífuga, brazo robótico, cerebros holográficos
+  js/rig.js             esqueleto vivo de los personajes (mismo motor que la Oficina de Fichazo: IK de piernas, manos al teclado)
+  js/crew.js            rutinas de la tripulación: caminan esquivando muebles (A*), se sientan, teclean, visitan colegas
+  js/work.js            tareas, experimentos, notas, bitácora, armado de pedidos para Claude, búsqueda
+  js/chat.js            charla con los científicos: motor local o Gemini
+  js/main.js            cámara, paneles, recorrido, minimapa, modo cine, sonido, instalación
   avatars/*.glb         los 5 científicos (MakeHuman CC0 + ropa generada), con su textura de iris
   herramientas/build_lab_cast.py   genera los .glb (ver abajo)
   vendor/               three.js 0.170 (MIT) y addons
