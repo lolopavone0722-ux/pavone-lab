@@ -40,23 +40,58 @@ export async function geminiModels(key) {
   return (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /gemini/.test(m.name) && !/embedding|image|tts|audio|live/.test(m.name)).map(m => ({ id: m.name.replace('models/', ''), nombre: m.displayName || m.name }));
 }
 
-export async function geminiAnswer(sci, q, modo, historial) {
-  const key = get('geminiKey', ''), model = get('geminiModel', '');
-  if (!key || !model) throw new Error('Falta la clave o el modelo de Gemini (en Configuración).');
+function sysPrompt(sci, modo) {
   const others = CIENTIFICOS.map(c => `${c.nombre} (${c.cargo})`).join(', ');
   const sys = `Sos ${sci.nombre}, ${sci.cargo} de Pavone Lab, un laboratorio virtual (personaje ficticio). Especialidad: ${sci.especialidad} Personalidad: ${sci.personalidad} Frase típica: ${sci.frase}
 Hablás en español rioplatense (vos, tenés), claro y breve (máximo 120 palabras). Modo ${modo === 'simple' ? 'SIMPLE: metáforas y ejemplos cotidianos, ningún número sin explicarlo' : 'CIENTÍFICO: términos técnicos, números con su n y su fuente'}.
 REGLAS: (1) Todo número que digas tiene que estar en la BASE de abajo; si no está, decí "eso no lo medimos todavía" y proponé cómo medirlo con criterio fijado antes y los tres rivales (gemelo v0, reservorio, IA normal). (2) Nunca digas que un simulador piensa o descubrió algo. (3) De FinalSpark solo hay resúmenes; no inventes datos. (4) "No sirvió" también es un resultado. Tus colegas: ${others}.
 BASE:\n${contexto()}`;
+  return sys;
+}
+
+export async function geminiAnswer(sci, q, modo, historial) {
+  const key = get('geminiKey', ''), model = get('geminiModel', '');
+  if (!key || !model) throw new Error('Falta la clave o el modelo de Gemini (en Configuración).');
+  const sys = sysPrompt(sci, modo);
   const contents = [...historial.slice(-8).map(m => ({ role: m.de === 'yo' ? 'user' : 'model', parts: [{ text: m.text }] })), { role: 'user', parts: [{ text: q }] }];
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+  // sin "pensamiento" interno: si no, se come los tokens y la respuesta sale cortada
+  const call = gc => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: .6, maxOutputTokens: 700 } }),
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: .6, maxOutputTokens: 2048, ...gc } }),
   });
+  let r = await call({ thinkingConfig: { thinkingBudget: 0 } }); if (r.status === 400) r = await call({});
   if (r.status === 429) throw new Error('Gemini se quedó sin cupo por ahora. Respondo con el motor local.');
   if (!r.ok) throw new Error('Gemini respondió ' + r.status + '. Respondo con el motor local.');
   const j = await r.json();
   const text = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
   if (!text) throw new Error('Gemini no devolvió texto. Respondo con el motor local.');
   return { text, fuente: 'Gemini (' + model + ') con la base del laboratorio' };
+}
+
+// ---------------------------------------------------------------- Groq: segundo cerebro (gratis, muy rápido)
+export async function groqModels(key) {
+  const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer ' + key } });
+  if (!r.ok) throw new Error(r.status === 401 ? 'La clave de Groq no anda (revisala en console.groq.com).' : 'Groq respondió ' + r.status);
+  const j = await r.json();
+  return (j.data || []).filter(m => m.active !== false && !/whisper|tts|guard|embed/i.test(m.id)).map(m => ({ id: m.id, nombre: m.id }));
+}
+export async function groqAnswer(sci, q, modo, historial) {
+  const key = get('groqKey', ''), model = get('groqModel', 'openai/gpt-oss-120b');
+  if (!key) throw new Error('Falta la clave de Groq (en Configuración).');
+  const messages = [{ role: 'system', content: sysPrompt(sci, modo) }, ...historial.slice(-8).map(m => ({ role: m.de === 'yo' ? 'user' : 'assistant', content: m.text })), { role: 'user', content: q }];
+  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify({ model, messages, temperature: .6, max_tokens: 1500 }) });
+  if (r.status === 429) throw new Error('Groq se quedó sin cupo por un rato.');
+  if (!r.ok) throw new Error('Groq respondió ' + r.status + '.');
+  const j = await r.json(); const text = (j.choices?.[0]?.message?.content || '').trim();
+  if (!text) throw new Error('Groq no devolvió texto.');
+  return { text, fuente: 'Groq (' + model + ') con la base del laboratorio' };
+}
+// cadena de cerebros: el que elegiste primero; si falla, el otro; si fallan los dos, el motor local (que nunca inventa números)
+export async function answer(sci, q, modo, historial, prefer) {
+  const hasG = !!get('geminiKey', ''), hasQ = !!get('groqKey', ''), motor = prefer || get('motor', 'local');
+  const order = motor === 'groq' ? ['groq', 'gemini'] : motor === 'gemini' ? ['gemini', 'groq'] : [];
+  const errs = [];
+  for (const m of order) { if ((m === 'gemini' && !hasG) || (m === 'groq' && !hasQ)) continue;
+    try { return await (m === 'gemini' ? geminiAnswer : groqAnswer)(sci, q, modo, historial); } catch (e) { errs.push(e.message); } }
+  const a = localAnswer(sci, q, modo); if (errs.length) a.aviso = errs.join(' '); return a;
 }

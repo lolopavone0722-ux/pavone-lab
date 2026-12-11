@@ -6,11 +6,11 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildWorld, makePulso, makeClaude, drawScreen, moodForHour, MOODS, DECK_R } from './world.js';
+import { buildWorld, makePulso, makeClaude, drawScreen, moodForHour, MOODS, DECK_R, bakeStatic } from './world.js';
 import { loadAvatar } from './rig.js';
 import { makeCrew } from './crew.js';
 import { SALAS, CIENTIFICOS, ESTADOS, GLOSARIO, RECORRIDO, COLORS } from './data.js';
-import { prefs, localAnswer, geminiAnswer, geminiModels } from './chat.js';
+import { prefs, localAnswer, answer, geminiModels, groqModels } from './chat.js';
 import { store, QUIEN, quienNombre, FUENTES, RIVALES, REGLAS, PEDIDOS, buildPrompt, expText, expProblems, searchAll, fmtDate } from './work.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -23,15 +23,16 @@ const colorSala = s => s.color || ESTADOS[s.estado].color;
 
 // ================================================================ escena
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75)); renderer.outputColorSpace = THREE.SRGBColorSpace;
+let pr = Math.min(devicePixelRatio || 1, prefs.get('pr', 1.25)); renderer.setPixelRatio(pr); renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0x0e2236, 40, 140);
 const camera = new THREE.PerspectiveCamera(42, 1, .1, 900);
 const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x0b1218, .7); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 }); sun.shadow.bias = -.0004; scene.add(sun, sun.target);
 const pmrem = new THREE.PMREMGenerator(renderer); scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .5;
 const world = buildWorld(scene);
+const baked = bakeStatic(scene, world); console.info('estación: piezas fundidas', baked);
 // brillo (bloom): le da el resplandor a las luces y hologramas; se puede apagar en Configuración
 const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), .55, .5, 1.0); composer.addPass(bloom); composer.addPass(new OutputPass());
@@ -193,7 +194,7 @@ function openSci(id, pregunta) {
   const P = people[id]; if (!P) return; stopCine(); const c = P.sci;
   const r = P.obj.root.position; const yaw = (P.obj.heading ?? P.obj.root.rotation.y);
   flyTo(new THREE.Vector3(r.x, 1.25, r.z), 3.8, .2, frontYaw(yaw)); follow = P.obj.root;
-  const motor = prefs.get('motor', 'local') === 'gemini' && prefs.get('geminiKey', '') ? 'Gemini' : 'local (sin internet)';
+  const motor = { gemini: 'Gemini (Groq de respaldo)', groq: 'Groq (Gemini de respaldo)', local: 'local (sin internet)' }[prefs.get('motor', 'local')];
   const sala = salaOf(c.sala);
   openPanel(headFace(id, c.nombre, esc(c.cargo), c.nombre) + `<div class="pb">
     <div class="card"><p>${esc(c.especialidad)}</p><p><i>${esc(c.frase)}</i></p><p class="src">Ahora: <b id="nowSt" style="color:var(--ink)">${esc(P.status())}</b></p><p class="src">Personaje ficticio · motor: ${motor}</p>
@@ -209,7 +210,7 @@ function openSci(id, pregunta) {
     let a;
     const pp = people[quien.id];
     if (q === '¿Qué estás haciendo?') a = { text: `${pp ? pp.status() + '.' : ''} ${quien.haciendo || ''}`.trim(), fuente: 'Tarjeta de trabajo de ' + quien.nombre };
-    else if (prefs.get('motor', 'local') === 'gemini' && prefs.get('geminiKey', '')) { try { a = await geminiAnswer(quien, q, modo, hist); } catch (err) { toast(err.message); a = localAnswer(quien, q, modo); } }
+    else if (prefs.get('motor', 'local') !== 'local') { a = await answer(quien, q, modo, hist, quien._motor); if (a.aviso) toast(a.aviso + ' Respondí con el motor local.'); }
     else { await new Promise(r => setTimeout(r, 450)); a = localAnswer(quien, q, modo); }
     hist.push({ de: 'ellos', text: a.text, fuente: a.fuente, quien: quien.nombre }); if (hist.length > 80) hist.splice(0, hist.length - 80); prefs.set('chats', chats);
     if (pp) { const o = pp.obj; const secs = Math.min(9, 1.5 + a.text.length / 40); if (o.talk) o.talk(secs); else o.speak = secs; pp.tag.classList.add('talk'); setTimeout(() => pp.tag.classList.remove('talk'), 4000); }
@@ -221,7 +222,9 @@ function openSci(id, pregunta) {
   $('#reu').onclick = async () => {
     const idea = q.value.trim() || 'Usar el gemelo evocado en FS369 mirando antes la actividad del día.'; q.value = '';
     hist.push({ de: 'yo', text: 'Reunión de laboratorio: ' + idea }); draw();
-    for (const k of ['varela', 'rios', 'quiroga', 'sosa', 'brandt']) if (people[k]) await ask(`Opiná en dos frases sobre esta idea: ${idea}`, people[k].sci);
+    // dos cerebros: si tenés Gemini y Groq, la mitad de la mesa piensa con cada uno (opiniones más variadas)
+    const both = prefs.get('geminiKey', '') && prefs.get('groqKey', '');
+    let i = 0; for (const k of ['varela', 'rios', 'quiroga', 'sosa', 'brandt']) if (people[k]) { const sc = { ...people[k].sci, _motor: both ? (i++ % 2 ? 'groq' : 'gemini') : undefined }; await ask(`Opiná en dos frases sobre esta idea: ${idea}`, sc); }
   };
   const ll = $('#llamar'); if (ll) ll.onclick = () => { crew.hold(id, true); P.obj.wave = 2.2; toast(`${last2(c.nombre)} dejó lo que hacía y te escucha.`); };
   const sg = $('#seguir'); if (sg) sg.onclick = () => { follow = P.obj.root; camGoal.dist = 6; camGoal.pitch = .45; toast('La cámara lo sigue. Arrastrá para soltarla.'); };
@@ -353,17 +356,27 @@ function openAyuda() {
 function openConf() {
   stopCine(); const key = prefs.get('geminiKey', ''), model = prefs.get('geminiModel', ''), motor = prefs.get('motor', 'local');
   openPanel(head('#56B4E9', 'Configuración', 'Motores, datos y ambiente', 'Configuración') + `<div class="pb">
-  <div class="card"><h3>Cómo responden los científicos</h3>
+  <div class="card"><h3>Cómo piensan los científicos</h3>
     <label class="ck"><input type="radio" name="motor" value="local" ${motor === 'local' ? 'checked' : ''}> Motor local (gratis, sin internet, nunca inventa números)</label>
-    <label class="ck"><input type="radio" name="motor" value="gemini" ${motor === 'gemini' ? 'checked' : ''}> Gemini (Google), con tu clave</label></div>
-  <div class="card"><h3>Gemini</h3><p class="src">Sacá una clave gratis en Google AI Studio y pegala acá. Se guarda <b>solo en este navegador</b>: no va al código ni a ningún servidor nuestro.</p>
+    <label class="ck"><input type="radio" name="motor" value="gemini" ${motor === 'gemini' ? 'checked' : ''}> Gemini primero, Groq de respaldo</label>
+    <label class="ck"><input type="radio" name="motor" value="groq" ${motor === 'groq' ? 'checked' : ''}> Groq primero (más rápido), Gemini de respaldo</label>
+    <p class="src">Con las dos claves, en la "Reunión de laboratorio" la mitad de la mesa piensa con cada cerebro. Si fallan los dos, contesta el motor local.</p></div>
+  <div class="card"><h3>Gemini (Google)</h3><p class="src">Clave gratis de Google AI Studio. Se guarda <b>solo en este navegador</b>: no va al código ni a ningún servidor nuestro.</p>
     <input id="gk" type="password" autocomplete="off" placeholder="Pegá tu clave de Gemini" value="${esc(key)}">
-    <div class="row"><button class="go" id="gtest" style="flex:1">Guardar y probar</button><button id="gdel">Borrar clave</button></div>
+    <div class="row"><button class="go" id="gtest" style="flex:1">Guardar y probar</button><button id="gdel">Borrar</button></div>
     <select id="gm" ${key ? '' : 'disabled'}><option value="${esc(model)}">${esc(model || 'Primero probá la clave')}</option></select><p class="src" id="gmsg"></p></div>
+  <div class="card"><h3>Groq (segundo cerebro)</h3><p class="src">Clave gratis de console.groq.com. También queda solo en este navegador.</p>
+    <input id="qk" type="password" autocomplete="off" placeholder="Pegá tu clave de Groq" value="${esc(prefs.get('groqKey', ''))}">
+    <div class="row"><button class="go" id="qtest" style="flex:1">Guardar y probar</button><button id="qdel">Borrar</button></div>
+    <select id="qm" ${prefs.get('groqKey', '') ? '' : 'disabled'}><option>${esc(prefs.get('groqModel', 'openai/gpt-oss-120b'))}</option></select><p class="src" id="qmsg"></p></div>
   <div class="card"><h3>Calidad visual</h3><label class="ck"><input type="checkbox" id="qb" ${useBloom ? 'checked' : ''}> Brillo de luces y hologramas (apagalo si la PC va lenta)</label></div>
   <div class="card"><h3>Tus datos</h3><p class="src">Tareas, experimentos, notas, bitácora y charlas quedan en este navegador.</p><div class="row"><button id="exp">Exportar todo</button><button id="imp">Importar</button><button id="rst">Ver el recorrido otra vez</button></div></div></div>`, { tipo: 'conf' });
+  const qm = $('#qm'), qmsg = $('#qmsg');
+  $('#qtest').onclick = async () => { const k = $('#qk').value.trim(); if (!k) return; prefs.set('groqKey', k); qmsg.textContent = 'Probando…'; try { const l = await groqModels(k); qm.innerHTML = l.map(x => `<option ${x.id === prefs.get('groqModel', '') ? 'selected' : ''}>${esc(x.id)}</option>`).join(''); qm.disabled = false; if (!l.some(x => x.id === prefs.get('groqModel', ''))) { const p = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b'].map(id => l.find(x => x.id === id)).find(Boolean) || l[0]; if (p) { prefs.set('groqModel', p.id); qm.value = p.id; } } if (prefs.get('motor', 'local') === 'local') { prefs.set('motor', 'gemini'); } qmsg.textContent = `Anda: ${l.length} modelos. Queda como segundo cerebro.`; } catch (e) { qmsg.textContent = e.message; } };
+  qm.onchange = () => prefs.set('groqModel', qm.value);
+  $('#qdel').onclick = () => { prefs.set('groqKey', ''); $('#qk').value = ''; qmsg.textContent = 'Clave de Groq borrada.'; };
   $('#qb').onchange = e => { useBloom = e.target.checked; prefs.set('bloom', useBloom); };
-  panel.querySelectorAll('input[name=motor]').forEach(r => r.onchange = () => { prefs.set('motor', r.value); toast(r.value === 'gemini' ? 'Motor: Gemini' : 'Motor: local'); });
+  panel.querySelectorAll('input[name=motor]').forEach(r => r.onchange = () => { prefs.set('motor', r.value); toast({ gemini: 'Gemini primero, Groq de respaldo', groq: 'Groq primero, Gemini de respaldo', local: 'Motor local' }[r.value]); });
   const gm = $('#gm'), msg = $('#gmsg');
   const fill = list => { gm.innerHTML = list.map(m => `<option value="${esc(m.id)}" ${m.id === prefs.get('geminiModel', '') ? 'selected' : ''}>${esc(m.nombre)} (${esc(m.id)})</option>`).join(''); gm.disabled = false; if (!list.some(m => m.id === prefs.get('geminiModel', ''))) { const pref = list.find(m => /flash/.test(m.id) && !/lite/.test(m.id)) || list[0]; if (pref) { prefs.set('geminiModel', pref.id); gm.value = pref.id; } } };
   $('#gtest').onclick = async () => { const k = $('#gk').value.trim(); if (!k) return; prefs.set('geminiKey', k); msg.textContent = 'Probando…'; try { const l = await geminiModels(k); fill(l); prefs.set('motor', 'gemini'); panel.querySelector('input[value=gemini]').checked = true; msg.textContent = `Anda: ${l.length} modelos disponibles. El "flash" es rápido y rinde en el plan gratis.`; } catch (e) { msg.textContent = e.message; } };
@@ -468,9 +481,10 @@ mc.onclick = e => { const r = mc.getBoundingClientRect(); const x = ((e.clientX 
   const s = SALAS.find(s => Math.abs(x - s.pos[0]) < 2.4 && Math.abs(z - s.pos[2]) < 1.9); if (s) openSala(s.id); else { stopCine(); follow = null; camGoal.target.set(x, .6, z); } };
 
 // ================================================================ bucle
-function resize() { const r = $('#view').getBoundingClientRect(); renderer.setSize(r.width, r.height, false); composer.setSize(r.width, r.height); bloom.resolution.set(r.width / 2, r.height / 2); camera.aspect = r.width / Math.max(r.height, 1); camera.updateProjectionMatrix(); }
+let viewR = { width: 1, height: 1 };
+function resize() { const r = viewR = $('#view').getBoundingClientRect(); renderer.setSize(r.width, r.height, false); composer.setSize(r.width, r.height); bloom.resolution.set(r.width / 2, r.height / 2); camera.aspect = r.width / Math.max(r.height, 1); camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize(); overview(); Object.assign(cam, { yaw: camGoal.yaw, pitch: camGoal.pitch, dist: camGoal.dist }); cam.target.copy(camGoal.target);
-let bootT = 1e12; let last = performance.now(), T = 0, portraitsDone = false, miniT = 0; const tmp = new THREE.Vector3();
+const perf = { acc: 0, n: 0, prev: performance.now() }; let bootT = 1e12; let last = performance.now(), T = 0, portraitsDone = false, miniT = 0; const tmp = new THREE.Vector3();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt;
   if (keys.size) { stopCine(); const sp = camGoal.dist * .9 * dt; pan((keys.has('d') || keys.has('arrowright') ? sp : 0) - (keys.has('a') || keys.has('arrowleft') ? sp : 0), (keys.has('s') || keys.has('arrowdown') ? sp : 0) - (keys.has('w') || keys.has('arrowup') ? sp : 0)); follow = null; }
@@ -489,7 +503,7 @@ function frame(now) {
   const close = cam.dist < 14;
   for (const fd of world.fade) { const between = close && fd.z > cam.target.z + .5 && camera.position.z > fd.z - .5 && Math.abs(fd.x - camera.position.x) < 5.5; fd.k += ((between ? 0 : 1) - fd.k) * Math.min(1, dt * 6); for (const { m, o } of fd.mats) { m.opacity = o * fd.k; m.visible = fd.k > .02; } }
   // etiquetas
-  const r = $('#view').getBoundingClientRect();
+  const r = viewR;
   for (const id in people) {
     const P = people[id], o = P.obj; if (o.rig) o.camY = Math.atan2(Math.sin(Math.atan2(camera.position.x - o.pos.x, camera.position.z - o.pos.z) - o.heading), Math.cos(Math.atan2(camera.position.x - o.pos.x, camera.position.z - o.pos.z) - o.heading));
     tmp.copy(o.root.position); tmp.y += (o.height || 1.75) + .32; const d = tmp.distanceTo(camera.position); tmp.project(camera);
@@ -500,6 +514,10 @@ function frame(now) {
   // paredes del edificio que quedan entre vos y el laboratorio: se vuelven casi invisibles (corte tipo maqueta)
   for (const sh of world.shell) { const out = (camera.position.x - sh.c.x) * sh.n.x + (camera.position.z - sh.c.z) * sh.n.z > -.5; sh.k += ((out ? .06 : 1) - sh.k) * Math.min(1, dt * 5); for (const { m, o } of sh.mats) { m.opacity = o * sh.k; m.visible = sh.k > .07 || m.blending === THREE.NormalBlending && o * sh.k > .02; } }
   if (useBloom) composer.render(); else renderer.render(scene, camera);
+  // calidad adaptativa: si la compu no llega a ~40 cuadros por segundo, baja la calidad sola, de a un paso
+  perf.acc += (now - perf.prev); perf.prev = now; perf.n++;
+  if (perf.acc > 2500) { const ms = perf.acc / perf.n; perf.acc = 0; perf.n = 0;
+    if (ms > 26 && !document.hidden && T > 4) { if (useBloom) { useBloom = false; toast('Bajé el brillo para que ande más fluido (lo volvés a prender en Configuración).'); } else if (pr > 1) { pr = 1; renderer.setPixelRatio(1); composer.setPixelRatio(1); resize(); } else if (renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); } else if (pr > .75) { pr = .75; renderer.setPixelRatio(.75); resize(); } } }
   if (!portraitsDone && loaded === toLoad.length && now - bootT > 1500) { portraitsDone = true; try { makePortraits(); } catch (e) { console.warn(e); } }
   requestAnimationFrame(frame);
 }

@@ -76,9 +76,7 @@ export function addStark(scene, W, R) {
       add(new THREE.BoxGeometry(.1, 2.5, .1), frameM, g, s * 2.4, 1.25, -.25); add(new THREE.BoxGeometry(.1, .1, 1.75), frameM, g, s * 2.4, 2.45, -1.1);
       W.obst.push([g.position.x + s * 2.4 - .08, g.position.z - 1.95, g.position.x + s * 2.4 + .08, g.position.z - .25]);
     }
-    // lámpara anillo sobre cada módulo
-    const lr = add(new THREE.TorusGeometry(.55, .025, 8, 56), glowM(0xdff6ff, 1.1), g, 0, 3.3, 0, false); lr.rotation.x = Math.PI / 2;
-    W.lamps.push({ material: lr.material, base: 1.1 });
+
   }
 
   // ---------------- pantallas holográficas

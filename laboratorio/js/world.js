@@ -3,6 +3,7 @@
 // lancha amarrada, gaviotas, boyas, y adentro la utilería de cada sala. También arma la grilla para caminar.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SALAS, ESTADOS, COLORS } from './data.js';
 
 const std = (c, r = .6, m = 0, x = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...x });
@@ -16,9 +17,9 @@ export { ENC };
 
 // ---------------------------------------------------------------- hora del día
 export const MOODS = {
-  dia: { top: 0x2f6fb5, hor: 0xbfdcef, sun: 0xfff3dc, sunI: 2.6, hemi: 1.1, amb: 0xcfe6ff, sea: 0x0a4a6e, seaHi: 0x2f8fb8, lamps: .5, stars: 0, sunDir: [6, 14, 8], bio: 0 },
-  tarde: { top: 0x1c2b57, hor: 0xf3a066, sun: 0xffc59a, sunI: 2.4, hemi: 1.0, amb: 0xffd2b0, sea: 0x0b2a44, seaHi: 0x2c5a7c, lamps: 1.1, stars: .25, sunDir: [-14, 4, -10], bio: .25 },
-  noche: { top: 0x030814, hor: 0x0e2236, sun: 0xa9c8ff, sunI: .9, hemi: .7, amb: 0x6f8fc0, sea: 0x020c17, seaHi: 0x1c4d7a, lamps: 1.8, stars: 1, sunDir: [8, 12, -12], bio: 1 },
+  dia: { top: 0x2f6fb5, hor: 0xbfdcef, sun: 0xfff3dc, sunI: 2.6, hemi: 1.3, amb: 0xcfe6ff, sea: 0x0a4a6e, seaHi: 0x2f8fb8, lamps: .5, stars: 0, sunDir: [6, 14, 8], bio: 0 },
+  tarde: { top: 0x1c2b57, hor: 0xf3a066, sun: 0xffc59a, sunI: 2.4, hemi: 1.3, amb: 0xffd2b0, sea: 0x0b2a44, seaHi: 0x2c5a7c, lamps: 1.1, stars: .25, sunDir: [-14, 4, -10], bio: .25 },
+  noche: { top: 0x030814, hor: 0x0e2236, sun: 0xa9c8ff, sunI: 1.0, hemi: 1.05, amb: 0x6f8fc0, sea: 0x020c17, seaHi: 0x1c4d7a, lamps: 1.8, stars: 1, sunDir: [8, 12, -12], bio: 1 },
 };
 export function moodForHour(h) { return h >= 8 && h < 18 ? 'dia' : (h >= 18 && h < 20) || (h >= 6 && h < 8) ? 'tarde' : 'noche'; }
 
@@ -62,7 +63,7 @@ export function buildWorld(scene) {
 
   // ================================================================ mar
   const seaU = { T: { value: 0 }, deep: { value: new THREE.Color() }, hi: { value: new THREE.Color() }, sky: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, bio: { value: 0 }, fogC: { value: new THREE.Color() } };
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700, 220, 220), new THREE.ShaderMaterial({
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700, 140, 140), new THREE.ShaderMaterial({
     uniforms: seaU, fog: false,
     vertexShader: `uniform float T; varying vec3 vW; varying vec3 vN; varying float vH;
       vec3 wave(vec2 p, vec2 d, float A, float L, float S, inout vec3 tg, inout vec3 bt){ float k = 6.2831/L; float f = k*(dot(d,p) - S*T); float q = .55/(k*A*4.);
@@ -250,7 +251,6 @@ export function buildWorld(scene) {
     const hit = mk(new THREE.BoxGeometry(4.8, 2.6, 3.8), new THREE.MeshBasicMaterial({ visible: false }), g, 0, 1.3, 0, false); hit.userData = { sala: s.id }; W.pick.push(hit);
     W.spots[s.id] = { pos: new THREE.Vector3(s.pos[0], 0, s.pos[2]) };
     // luz de la sala (más fuerte de noche)
-    const pl = new THREE.PointLight(0xe6f2ff, 3, 6.5, 1.6); pl.position.set(0, 2.6, 0); g.add(pl); W.lamps.push({ light: pl, base: 3 });
     props(s, g, acc);
   }
 
@@ -265,7 +265,7 @@ export function buildWorld(scene) {
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
       tank.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: .03, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })));
       const lvl = new Float32Array(N), rate = Array.from({ length: N }, () => Math.exp(-2 + R() * 2.5)); let burst = 0, nextBurst = 3;
-      const light = new THREE.PointLight(COLORS.humano, 0, 2.4); light.position.set(0, .3, 0); tank.add(light);
+      const light = { intensity: 0 };
       W.fx.tank = { kick() { burst = .7; } };
       tick((dt) => {
         nextBurst -= dt; if (nextBurst < 0) { burst = .6; nextBurst = 4 + Math.random() * 8; } burst = Math.max(0, burst - dt); let sum = 0;
@@ -329,9 +329,10 @@ export function buildWorld(scene) {
       station(s.id, 'placa', g, .55, -.2, Math.PI, 'inspect');
     }
     if (s.id === 'archivo') {
+      const bookM = [0x3d5a73, 0x6b7f8f, 0x2f4a5e, 0x8a5a3c].map(c => std(c, .8));
       for (let k = 0; k < 3; k++) { const sh = new THREE.Group(); sh.position.set(-1.45 + k * 1.45, 0, -1.45); g.add(sh);
         mk(new THREE.BoxGeometry(1.25, 2.0, .42), std(0x1a2733, .7), sh, 0, 1.0, 0);
-        for (let r = 0; r < 4; r++) for (let b = 0; b < 6; b++) mk(new THREE.BoxGeometry(.14, .32, .3), std(new THREE.Color().setHSL(.55 + R() * .1, .2, .3 + R() * .25), .8), sh, -.42 + b * .17, .38 + r * .44, .04); }
+        for (let r = 0; r < 4; r++) for (let b = 0; b < 6; b++) mk(new THREE.BoxGeometry(.14, .32, .3), bookM[(R() * 4) | 0], sh, -.42 + b * .17, .38 + r * .44, .04); }
       obstLocal(g, -2.15, -1.75, 2.15, -1.15);
       const t = desk(g, .9, .35, 1.4, .7); chair(g, .9, .95, Math.PI); monitor(t, .2, -.12, '#aab4c0', 'list', s.id);
       obstLocal(g, .15, 0, 1.65, .7);
@@ -411,7 +412,7 @@ export function buildWorld(scene) {
 
 // ---------------------------------------------------------------- pantallas vivas (se dibujan de a poco)
 export function drawScreen(S, dt, T, busy) {
-  S.k += dt; if (S.k < (busy ? .12 : .5)) return; S.k = 0;
+  S.k += dt; if (S.k < (busy ? .25 : .9)) return; S.k = Math.random() * .08;
   const { x, c } = S, w = c.width, h = c.height; x.fillStyle = '#07101a'; x.fillRect(0, 0, w, h);
   x.fillStyle = 'rgba(120,150,180,.08)'; for (let i = 0; i < 10; i++) x.fillRect(0, i * 30, w, 1);
   if (S.kind === 'raster') { for (let i = 0; i < 40; i++) for (let j = 0; j < 30; j++) if (Math.random() < (busy ? .14 : .05)) { x.fillStyle = S.col; x.fillRect(10 + j * 16, 10 + i * 7, 3, 4); } }
@@ -482,4 +483,36 @@ export function makeClaude() {
       pg.attributes.position.needsUpdate = true;
     },
   };
+}
+
+// ---------------------------------------------------------------- fundir lo que no se mueve: cientos de piezas pasan a ser unas pocas
+// (misma pinta, muchísimo menos trabajo para la placa de video). Detecta solo qué está quieto corriendo la animación un rato.
+export function bakeStatic(scene, W) {
+  scene.updateMatrixWorld(true);
+  const pick = new Set(W.pick), cand = [];
+  scene.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.visible && o.material && !Array.isArray(o.material) && o.material.visible !== false && !o.material.isShaderMaterial && !pick.has(o) && !o.userData.noBake && !o.geometry.morphAttributes.position) cand.push(o); });
+  const before = cand.map(o => o.matrixWorld.clone());
+  const mats = [...new Set(cand.map(o => o.material))], msig = m => [m.color && m.color.getHexString(), m.emissive && m.emissive.getHexString(), m.emissiveIntensity, m.opacity, m.visible].join('|');
+  const m0 = new Map(mats.map(m => [m, msig(m)]));
+  let T = 0; for (let i = 0; i < 45; i++) { T += .137; for (const f of W.tick) f(.137, T); } scene.updateMatrixWorld(true);
+  const lampMats = new Set(W.lamps.map(l => l.material).filter(Boolean)); for (const f of W.fade) for (const { m } of f.mats) lampMats.add(m); for (const f of W.shell || []) for (const { m } of f.mats) lampMats.add(m);
+  // materiales quietos e iguales se comparten (así se pueden fundir juntos); los que cambian se quedan solos
+  const shareKey = m => [m.type, m.color && m.color.getHexString(), m.emissive && m.emissive.getHexString(), m.emissiveIntensity, m.roughness, m.metalness, m.map && m.map.uuid, m.emissiveMap && m.emissiveMap.uuid, m.transparent, m.opacity, m.side, m.blending, m.depthWrite, m.toneMapped, m.wireframe, m.flatShading].join('|');
+  const canon = new Map();
+  const groups = new Map();
+  cand.forEach((o, i) => { if (!o.matrixWorld.equals(before[i])) return; let m = o.material;
+    if (!lampMats.has(m) && msig(m) === m0.get(m)) { const k = shareKey(m); if (!canon.has(k)) canon.set(k, m); m = canon.get(k); }
+    const k = m.uuid + (o.castShadow ? 'S' : ''); o.userData._m = m; (groups.get(k) || groups.set(k, []).get(k)).push(o); });
+  let removed = 0, made = 0;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map(m => { let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n);
+      if (!g.attributes.normal) g.computeVertexNormals(); if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.clearGroups(); g.applyMatrix4(m.matrixWorld); return g; });
+    let merged; try { merged = mergeGeometries(geos, false); } catch { merged = null; } if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, list[0].userData._m || list[0].material); mesh.castShadow = list.some(m => m.castShadow); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; scene.add(mesh);
+    for (const m of list) m.parent.remove(m); removed += list.length; made++;
+  }
+  // sombras: solo las proyectan las cosas grandes (las chiquitas casi no se notan y cuestan)
+  scene.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.castShadow) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius < .3) o.castShadow = false; } });
+  return { removed, made };
 }
